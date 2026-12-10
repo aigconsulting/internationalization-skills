@@ -113,8 +113,10 @@ def validate(doc):
         errors.append("outcome_reason: motivo richiesto per un esito non COMPLETO")
 
     markets = doc.get("markets")
+    if markets in (None, []) and outcome == "BLOCCATO_DA_DATI":
+        return errors  # prodotto o mercato non indicati: nessun mercato da schedare, non se ne inventa uno
     if not isinstance(markets, list) or not markets:
-        errors.append("markets: elenco non vuoto richiesto")
+        errors.append("markets: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors
 
     seen, seen_rq = set(), set()
@@ -171,6 +173,14 @@ def validate(doc):
                     if duty.get("status") == "VERIFICATO" and not _source_ok(duty.get("source")):
                         errors.append(f"{tag}.duty: VERIFICATO richiede fonte esaminata e datata")
                 _check_source_shape(duty.get("source"), f"{tag}.duty", errors)
+                decl = duty.get("declared_rate_percent")
+                if decl is not None:
+                    if not _num(decl) or decl < 0:
+                        errors.append(f"{tag}.duty.declared_rate_percent: numero non negativo oppure null")
+                    if rate is not None:
+                        errors.append(f"{tag}.duty: aliquota dichiarata e aliquota verificata insieme: usare solo rate_percent")
+                    if duty.get("status") not in ("DICHIARATO", "IPOTESI", "DA_CONFERMARE"):
+                        errors.append(f"{tag}.duty: con aliquota solo dichiarata lo stato è DICHIARATO, IPOTESI o DA_CONFERMARE")
 
         orig = m.get("preferential_origin")
         if orig is not None:
