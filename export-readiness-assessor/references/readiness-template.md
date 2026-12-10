@@ -2,7 +2,7 @@
 
 1. **Perimetro**: azienda, prodotto/servizio, mercati obiettivo (elenco), data analisi; `null` se non forniti.
 2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
-3. **Dimensioni**: ID `DM-nn`, area (`capacita_produttiva`, `organizzazione_commerciale`, `risorse`, `competenze_linguistiche`, `prodotti`, `mercati_serviti`, `vincoli_logistici`), tipo (`evidenza`/`autovalutazione`), affermazione, misura (valore, unità, periodo; `null` se ignota), stato, fonte (riferimento, data, esaminata sì/no), gap, azioni proposte.
+3. **Dimensioni**: ID `DM-nn`, area (`capacita_produttiva`, `organizzazione_commerciale`, `risorse`, `competenze_linguistiche`, `prodotti`, `mercati_serviti`, `vincoli_logistici`), tipo (`evidenza`/`autovalutazione`), affermazione, misura (valore, unità, periodo; `null` se ignota), valore dichiarato (`declared_value`, solo `DICHIARATO`, per numeri senza unità o periodo), stato, fonte (riferimento, data, esaminata sì/no) oppure `sources` (elenco, almeno due per `CONFLITTO_FONTI`), gap, azioni proposte.
 4. **Decisioni pendenti**: dati e documenti da raccogliere.
 
 Regole di forma: campo non fornito `null`, mai 0 né segnaposto; `VERIFICATO` solo con fonte esaminata e datata; `DICHIARATO` con riferimento alla fonte; un'autovalutazione non è `VERIFICATO`; nessun punteggio totale, nessun "pronto/non pronto", nessuna garanzia di successo né conformità attestata.
