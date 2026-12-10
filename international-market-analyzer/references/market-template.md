@@ -1,0 +1,9 @@
+# Modello di scheda: analisi di mercato estero
+
+1. **Perimetro**: prodotto/segmento, codice merceologico da verificare, mercati candidati (elenco), data analisi; `null` se non forniti.
+2. **Esito**: `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI` o `BLOCCATO_DA_FONTI`, con `outcome_reason` se non `COMPLETO`.
+3. **Indicatori** (per mercato): ID `IN-nn`, mercato, tipo (`dimensione`, `dazi_barriere`, `concorrenza`, `canali`), natura del dato (`dato_commercio`, `domanda_stimata`, `obiettivo_vendita`), affermazione, misura (valore, unità con valuta, periodo; `null` se ignota; `period` `null` solo se l'unità include la cadenza), valore dichiarato (`declared_value`, solo `DICHIARATO`), stato, fonte (riferimento, data, esaminata sì/no) oppure `sources` (almeno due per `CONFLITTO_FONTI`), gap, azioni `PROPOSTA`.
+4. **Confronti** (`CF-nn`): solo tra indicatori omogenei (stesso tipo, natura, unità e periodo, uno per mercato, con valore); `limits` se gli stati differiscono. Nessuna classifica.
+5. **Decisioni pendenti**: dati e documenti da raccogliere.
+
+Regole di forma: campo non fornito `null`, mai 0 né segnaposto; `VERIFICATO` solo con fonte esaminata e datata; stime e obiettivi mai `VERIFICATO`; `DICHIARATO` con riferimento alla fonte; nessun «mercato migliore», punteggio, garanzia di vendite o conformità attestata.
