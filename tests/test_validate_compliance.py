@@ -86,6 +86,25 @@ class ValidateCompliance(unittest.TestCase):
         r["gaps"] = ["risolvere il conflitto"]
         self.assertEqual(validate(a), [])
 
+    def test_declared_rate_separate_from_verified(self):
+        a = sample(); d = mk(a, "EX-02")["duty"]
+        d["declared_rate_percent"] = 8.5; d["status"] = "DICHIARATO"
+        self.assertEqual(validate(a), [])
+        d["status"] = "VERIFICATO"
+        self.bad(a, "aliquota solo dichiarata")
+        a = sample(); mk(a, "EX-01")["duty"]["declared_rate_percent"] = 8.5
+        self.bad(a, "usare solo rate_percent")
+        a = sample(); mk(a, "EX-02")["duty"]["declared_rate_percent"] = -1
+        self.bad(a, "declared_rate_percent")
+
+    def test_no_markets_only_when_blocked_by_data(self):
+        a = sample(); a["markets"] = []; a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        a["markets"] = None
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "markets")
+
     def test_completo_needs_classification(self):
         a = sample(); a["outcome"] = "COMPLETO"
         self.bad(a, "incompatibile con esito COMPLETO")
