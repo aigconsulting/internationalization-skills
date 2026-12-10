@@ -7,6 +7,9 @@ DICHIARATO con riferimento alla fonte; campi non forniti null (mai 0 né segnapo
 due fonti e nessun valore scelto; numero dichiarato senza unità o periodo in `declared_value`; mercati confrontati solo
 con indicatori omogenei (stesso tipo, natura del dato, unità e periodo); nessun mercato "migliore", punteggio, garanzia
 di vendite o parere legale.
+Rifiutato solo se è l'INTERO valore del campo: segnaposto testuali (non indicato, n.d., N/A, TBD, da definire, ignoto,
+unknown, -) e, per `context.product`, etichette generiche («prodotto X», «un prodotto»): in questi casi usare null.
+`data_kind` può essere null (natura del dato non nota o ambigua); VERIFICATO richiede `dato_commercio`.
 """
 import json
 import re
@@ -34,6 +37,10 @@ PLACEHOLDERS = {
 CADENCE_UNIT = re.compile(
     r"/\s*(mese|mesi|anno|anni|giorno|giorni|settimana|settimane|trimestre|semestre|ora|ore|turno|"
     r"month|year|day|week|quarter|hour)\b", re.IGNORECASE)
+GENERIC_PRODUCT = re.compile(
+    r"^(il |un |lo |una |mio |il mio |un mio )?(prodotto|servizio|bene|articolo)( (x|y|z|a|b|generico|qualsiasi|tipo))?$",
+    re.IGNORECASE)
+RESULT_STATUSES = {"VERIFICATO", "DICHIARATO", "CONFLITTO_FONTI", "IPOTESI"}
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 NO_COMPLETE_STATUSES = {"MANCANTE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "DA_CONFERMARE"}
 IN_RE = re.compile(r"^IN-\d{2,}$")
@@ -154,6 +161,8 @@ def _check_comparisons(doc, ctx, inds, errors):
             errors.append(f"{tag}: gli indicatori devono essere uno per ciascun mercato confrontato")
         if any(i.get("kind") != c.get("kind") for i in refs):
             errors.append(f"{tag}: indicatori non omogenei, tipo diverso da kind")
+        if any(i.get("data_kind") is None for i in refs):
+            errors.append(f"{tag}: indicatori non confrontabili, natura del dato (data_kind) null")
         if len({i.get("data_kind") for i in refs}) > 1:
             errors.append(f"{tag}: indicatori non omogenei, natura del dato diversa (dato_commercio, domanda_stimata, obiettivo_vendita)")
         vals = []
@@ -187,6 +196,8 @@ def validate(doc):
     for f in ("product", "product_code"):
         if not _text_or_null(ctx.get(f)):
             errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    if _text(ctx.get("product")) and GENERIC_PRODUCT.match(ctx["product"].strip()):
+        errors.append("context.product: etichetta generica («prodotto X», «un prodotto») non è un prodotto: usare null se il prodotto non è noto")
     tm = ctx.get("target_markets")
     if tm is not None and not (isinstance(tm, list) and tm and all(_text(x) and not _placeholder(x) for x in tm)):
         errors.append("context.target_markets: elenco non vuoto di testi oppure null se non forniti")
@@ -194,7 +205,8 @@ def validate(doc):
         errors.append("context.target_markets: mercati duplicati")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
-    scope_known = _text(ctx.get("product")) and not _placeholder(ctx.get("product")) and isinstance(tm, list) and bool(tm)
+    scope_known = (_text(ctx.get("product")) and not _placeholder(ctx.get("product"))
+                   and not GENERIC_PRODUCT.match(ctx["product"].strip()) and isinstance(tm, list) and bool(tm))
 
     outcome = doc.get("outcome")
     if outcome not in OUTCOMES:
@@ -216,7 +228,7 @@ def validate(doc):
         errors.append("indicators: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors
 
-    seen, states, pairs, unexamined = set(), [], set(), False
+    seen, states, pairs, unexamined, nodk = set(), [], set(), False, []
     for n, d in enumerate(inds):
         did = d.get("id") if isinstance(d, dict) else None
         tag = did if isinstance(did, str) else f"indicators[{n}]"
@@ -237,13 +249,15 @@ def validate(doc):
             errors.append(f"{tag}.market: mercato non presente in context.target_markets")
         if kind not in KINDS:
             errors.append(f"{tag}.kind: uno tra {sorted(KINDS)}")
-        if dk not in DATA_KINDS:
-            errors.append(f"{tag}.data_kind: uno tra {sorted(DATA_KINDS)}")
+        if dk is not None and dk not in DATA_KINDS:
+            errors.append(f"{tag}.data_kind: uno tra {sorted(DATA_KINDS)} oppure null se la natura del dato non è nota o è ambigua")
         if st not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune, ammessi {ST_LIST}")
         states.append(st)
-        if kind in KINDS and mkt is not None:
+        if kind in KINDS and mkt is not None and dk in ("dato_commercio", "domanda_stimata"):
             pairs.add((mkt, kind))
+        if dk is None and st not in ("MANCANTE", "NON_APPLICABILE"):
+            nodk.append(did or f"indicators[{n}]")
         if not _text(d.get("statement")) or _placeholder(d.get("statement")):
             errors.append(f"{tag}.statement: richiesta (non un segnaposto)")
         src, srcs = d.get("source"), d.get("sources")
@@ -279,13 +293,24 @@ def validate(doc):
                 errors.append(f"{tag}: VERIFICATO richiede fonte esaminata e datata")
             if dk in ("domanda_stimata", "obiettivo_vendita"):
                 errors.append(f"{tag}: una stima di domanda o un obiettivo di vendita non può essere VERIFICATO (usare IPOTESI, DICHIARATO o PROPOSTA)")
+            elif dk is None:
+                errors.append(f"{tag}: VERIFICATO richiede data_kind dato_commercio (natura del dato nota); con natura ambigua usare DICHIARATO o DA_CONFERMARE")
         if st == "DICHIARATO" and not has_ref:
             errors.append(f"{tag}: DICHIARATO richiede il riferimento alla fonte (source.ref)")
 
         dv = d.get("declared_value")
         if dv is not None:
-            if not ((_text(dv) and not _placeholder(dv)) or (_num(dv) and dv >= 0)):
-                errors.append(f"{tag}.declared_value: testo o numero non negativo oppure null (non un segnaposto)")
+            if isinstance(dv, dict):
+                if not (_num(dv.get("value")) and dv["value"] >= 0):
+                    errors.append(f"{tag}.declared_value.value: numero non negativo (nel formato a oggetto {{value, unit, period}})")
+                for f in ("unit", "period"):
+                    if not _text_or_null(dv.get(f)):
+                        errors.append(f"{tag}.declared_value.{f}: testo oppure null (non un segnaposto)")
+                extra = set(dv) - {"value", "unit", "period"}
+                if extra:
+                    errors.append(f"{tag}.declared_value: chiavi non ammesse {sorted(extra)} (solo value, unit, period)")
+            elif not ((_text(dv) and not _placeholder(dv)) or (_num(dv) and dv >= 0)):
+                errors.append(f"{tag}.declared_value: testo, numero non negativo o oggetto {{value, unit, period}} oppure null (non un segnaposto)")
             if st != "DICHIARATO":
                 errors.append(f"{tag}.declared_value: ammesso solo con stato DICHIARATO")
             if not has_ref:
@@ -333,6 +358,8 @@ def validate(doc):
             errors.append("comparisons: nessun confronto con perimetro ignoto")
     elif outcome == "BLOCCATO_DA_DATI" and any(s_ != "MANCANTE" for s_ in states):
         errors.append("outcome: BLOCCATO_DA_DATI con perimetro noto solo se tutti gli indicatori sono MANCANTE; con almeno un risultato (anche dichiarato o in conflitto) l'esito è PARZIALE")
+    elif outcome == "BLOCCATO_DA_FONTI" and any(s_ in RESULT_STATUSES for s_ in states):
+        errors.append("outcome: BLOCCATO_DA_FONTI solo se nessun indicatore ha un risultato; con una dichiarazione, un'ipotesi, un conflitto o un dato verificato l'esito è PARZIALE")
     if outcome == "COMPLETO" and scope_known:
         missing = sorted(f"{a}/{b}" for a in tm for b in KINDS if (a, b) not in pairs)
         if missing:
@@ -341,6 +368,8 @@ def validate(doc):
             errors.append("outcome: COMPLETO incompatibile con indicatori MANCANTE, NON_VERIFICABILE, CONFLITTO_FONTI o DA_CONFERMARE")
         if unexamined:
             errors.append("outcome: COMPLETO incompatibile con fonti non esaminate (examined false)")
+        if nodk:
+            errors.append(f"outcome: COMPLETO richiede data_kind noto (non null) per gli indicatori {nodk}")
     _check_comparisons(doc, ctx, inds, errors)
     return errors
 
