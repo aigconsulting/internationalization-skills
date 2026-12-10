@@ -1,0 +1,70 @@
+{
+  "context": {
+    "company": "Conserve Demo S.r.l. (dato sintetico)",
+    "product": "Conserve vegetali in vasetto di vetro, ingredienti e confezionamento da specificare (dato sintetico)",
+    "origin_country": "Italia",
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Dazio verificato solo per il mercato EX-01; per EX-02 mancano codice e fonti",
+  "markets": [
+    {
+      "id": "EX-01",
+      "country": "Paese Demo A (dato sintetico)",
+      "classification": {
+        "code": "0000.00 (sintetico)",
+        "system": "Nomenclatura demo",
+        "status": "VERIFICATO",
+        "source": {"ref": "Banca dati dazi demo, voce sintetica", "date": "2026-02-15", "examined": true}
+      },
+      "duty": {
+        "rate_percent": 12.0,
+        "period": "validità al 2026-02-15, da riverificare",
+        "status": "VERIFICATO",
+        "source": {"ref": "Banca dati dazi demo, voce sintetica", "date": "2026-02-15", "examined": true}
+      },
+      "preferential_origin": {"claimed": null, "proof": null},
+      "requirements": [
+        {
+          "id": "RQ-01",
+          "area": "etichettatura",
+          "kind": "obbligo",
+          "description": "Indicazioni in lingua locale sull'etichetta (requisito sintetico)",
+          "status": "VERIFICATO",
+          "source": {"ref": "Autorità demo, norma sintetica", "date": "2026-02-15", "examined": true},
+          "specialist_review": true,
+          "gaps": []
+        },
+        {
+          "id": "RQ-02",
+          "area": "certificazioni",
+          "kind": "raccomandazione",
+          "description": "Certificazione richiesta da un distributore interessato (dichiarazione del distributore)",
+          "status": "DICHIARATO",
+          "source": {"ref": "Messaggio del distributore (sintetico)", "date": null, "examined": false},
+          "specialist_review": false,
+          "gaps": ["Verificare se il requisito è anche un obbligo di legge, con fonte ufficiale"]
+        }
+      ]
+    },
+    {
+      "id": "EX-02",
+      "country": "Paese Demo B (dato sintetico)",
+      "classification": null,
+      "duty": {"rate_percent": null, "period": null, "status": "MANCANTE", "source": null},
+      "preferential_origin": {"claimed": null, "proof": null},
+      "requirements": [
+        {
+          "id": "RQ-01",
+          "area": "documenti",
+          "kind": "da_classificare",
+          "description": "Documenti di accompagnamento: nessuna fonte consultata",
+          "status": "MANCANTE",
+          "source": null,
+          "specialist_review": true,
+          "gaps": ["Consultare le fonti ufficiali del paese di destinazione", "Parere di uno spedizioniere o consulente doganale"]
+        }
+      ]
+    }
+  ]
+}
