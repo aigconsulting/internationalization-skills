@@ -28,6 +28,11 @@ FORBIDDEN_KEYS = {
     "total_score", "overall_score", "readiness_score", "punteggio_complessivo",
     "pronto", "non_pronto", "ready", "not_ready", "giudizio_finale",
 }
+# unità che includono già la cadenza (es. "t/mese", "vasetti/anno"): in tal caso period può essere null
+CADENCE_UNIT = re.compile(
+    r"/\s*(mese|mesi|anno|anni|giorno|giorni|settimana|settimane|trimestre|semestre|ora|ore|turno|"
+    r"month|year|day|week|quarter|hour)\b", re.IGNORECASE)
+UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 DM_RE = re.compile(r"^DM-\d{2,}$")
 PARTIAL_DATE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 ST_LIST = "VERIFICATO, DICHIARATO, DA_CONFERMARE, NON_VERIFICABILE, CONFLITTO_FONTI, IPOTESI, PROPOSTA, DECISIONE_APPROVATA, MANCANTE, NON_APPLICABILE"
@@ -121,6 +126,8 @@ def validate(doc):
     else:
         if outcome != "COMPLETO" and not _text(doc.get("outcome_reason")):
             errors.append("outcome_reason: motivo richiesto per un esito non COMPLETO")
+        if outcome in ("PARZIALE", "BLOCCATO_DA_FONTI") and not scope_known:
+            errors.append("outcome: con perimetro ignoto (prodotto o mercati null) l'esito è BLOCCATO_DA_DATI, anche se c'è un conflitto tra fonti")
         if outcome == "COMPLETO" and not scope_known:
             errors.append("outcome: COMPLETO incompatibile con perimetro ignoto (prodotto o mercati null)")
 
@@ -210,8 +217,11 @@ def validate(doc):
                 if v is not None:
                     if not _num(v) or v < 0:
                         errors.append(f"{tag}.measure.value: numero non negativo oppure null")
-                    if not _text(m.get("unit")) or not _text(m.get("period")):
-                        errors.append(f"{tag}.measure: valore con unità e periodo richiesti")
+                    unit_ok = _text(m.get("unit"))
+                    period_ok = _text(m.get("period")) or (
+                        m.get("period") is None and unit_ok and bool(CADENCE_UNIT.search(m["unit"])))
+                    if not unit_ok or not period_ok:
+                        errors.append(f"{tag}.measure: valore con unità e periodo richiesti (period null solo se l'unità include la cadenza, per esempio t/mese)")
                     if not has_ref:
                         errors.append(f"{tag}.measure: valore solo con fonte (anche solo dichiarata)")
                     if st in ("MANCANTE", "NON_APPLICABILE"):
@@ -228,6 +238,12 @@ def validate(doc):
         if acts is not None and not (isinstance(acts, list) and all(_text(a) for a in acts)):
             errors.append(f"{tag}.proposed_actions: elenco di testi")
 
+    if not scope_known:
+        for n_, d_ in enumerate(dims):
+            if isinstance(d_, dict) and d_.get("status") not in UNKNOWN_SCOPE_STATUSES:
+                errors.append(f"{d_.get('id') or f'dimensions[{n_}]'}.status: con perimetro ignoto solo DICHIARATO, CONFLITTO_FONTI o MANCANTE")
+    elif outcome == "BLOCCATO_DA_DATI" and any(s_ != "MANCANTE" for s_ in areas.values()):
+        errors.append("outcome: BLOCCATO_DA_DATI con perimetro noto solo se tutte le dimensioni sono MANCANTE; con almeno un risultato (anche dichiarato o in conflitto) l'esito è PARZIALE")
     if outcome == "COMPLETO":
         missing = sorted(AREAS - set(areas))
         if missing:
