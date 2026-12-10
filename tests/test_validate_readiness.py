@@ -47,7 +47,7 @@ class ValidateReadiness(unittest.TestCase):
     def test_measure_needs_unit_period_source(self):
         a = sample(); dm(a, "DM-01")["measure"]["unit"] = None
         self.bad(a, "unità e periodo")
-        a = sample(); dm(a, "DM-01")["measure"]["period"] = None
+        a = sample(); dm(a, "DM-01")["measure"].update(unit="vasetti", period=None)
         self.bad(a, "unità e periodo")
         a = sample(); dm(a, "DM-03")["measure"] = {"value": 0, "unit": "giorni", "period": "2025"}
         self.bad(a, "valore solo con fonte")
@@ -199,6 +199,73 @@ class ValidateReadiness(unittest.TestCase):
         self.bad(a, "area")
         a = sample(); dm(a, "DM-01")["evidence_kind"] = "x"
         self.bad(a, "evidence_kind")
+
+    def test_period_null_allowed_when_unit_has_cadence(self):
+        a = sample(); dm(a, "DM-01")["measure"] = {"value": 12, "unit": "t/mese", "period": None}
+        self.assertEqual(validate(a), [])
+        for u in ("vasetti / anno", "pezzi/settimana", "kg/Giorno"):
+            a = sample(); dm(a, "DM-01")["measure"] = {"value": 5, "unit": u, "period": None}
+            self.assertEqual(validate(a), [], u)
+
+    def test_period_null_still_rejected_without_cadence_in_unit(self):
+        for u in ("t", "tonnellate", "t/lotto", "mese", "n.d.", None, ""):
+            a = sample(); dm(a, "DM-01")["measure"] = {"value": 12, "unit": u, "period": None}
+            self.bad(a, "unità e periodo")
+        a = sample(); dm(a, "DM-01")["measure"] = {"value": 12, "unit": "t/mese", "period": ""}
+        self.bad(a, "measure.period")
+
+    def unknown_scope(self, status="DICHIARATO"):
+        a = sample()
+        a["context"].update(company=None, product=None, target_markets=None)
+        a["outcome"] = "BLOCCATO_DA_DATI"; a["outcome_reason"] = "perimetro ignoto"
+        a["dimensions"] = [dm(a, "DM-02")]
+        a["dimensions"][0]["id"] = "DM-01"
+        return a
+
+    def test_unknown_scope_allows_declarations_and_conflicts(self):
+        a = self.unknown_scope()
+        self.assertEqual(validate(a), [])
+        a = self.unknown_scope(); d = a["dimensions"][0]
+        d["status"] = "CONFLITTO_FONTI"; d["source"] = None
+        d["sources"] = [{"ref": "A", "date": "2026-09-01", "examined": True}, {"ref": "B", "date": "2026-06-30", "examined": True}]
+        self.assertEqual(validate(a), [])
+        a = self.unknown_scope(); d = a["dimensions"][0]
+        d.update(status="MANCANTE", source=None, measure=None)
+        self.assertEqual(validate(a), [])
+
+    def test_unknown_scope_rejects_other_statuses(self):
+        for st in ("VERIFICATO", "IPOTESI", "DA_CONFERMARE", "NON_VERIFICABILE", "NON_APPLICABILE", "PROPOSTA"):
+            a = self.unknown_scope(); a["dimensions"][0]["status"] = st
+            self.bad(a, "con perimetro ignoto solo")
+
+    def test_unknown_scope_outcome_precedence(self):
+        for out in ("PARZIALE", "BLOCCATO_DA_FONTI"):
+            a = self.unknown_scope(); a["outcome"] = out
+            self.bad(a, "l'esito è BLOCCATO_DA_DATI")
+        a = self.unknown_scope(); a["outcome"] = "COMPLETO"
+        self.bad(a, "perimetro ignoto")
+        a = self.unknown_scope(); a["context"]["target_markets"] = ["Germania"]  # manca solo il prodotto
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "l'esito è BLOCCATO_DA_DATI")
+
+    def test_known_scope_conflict_or_declaration_is_partial(self):
+        a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        a, d = self.conflict()
+        for x in a["dimensions"]:
+            if x is not d:
+                x.update(status="MANCANTE", measure=None, source=None, statement="Non fornito", gaps=["dato mancante"])
+        a["outcome"] = "PARZIALE"; a["outcome_reason"] = "conflitto registrato"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+
+    def test_company_null_allowed_placeholder_rejected(self):
+        a = sample(); a["context"]["company"] = None
+        self.assertEqual(validate(a), [])
+        for ph in ("", "  "):
+            a = sample(); a["context"]["company"] = ph
+            self.bad(a, "context.company")
 
 
 if __name__ == "__main__":
