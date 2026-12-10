@@ -1,0 +1,71 @@
+{
+  "context": {
+    "product": "Conserve vegetali in vasetto di vetro (dato sintetico)",
+    "product_code": null,
+    "target_markets": ["Paese Demo A (dato sintetico)", "Paese Demo B (dato sintetico)"],
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Solo le importazioni sono documentate per i due mercati; dazi, concorrenza e canali sono dichiarati o mancanti",
+  "indicators": [
+    {
+      "id": "IN-01",
+      "market": "Paese Demo A (dato sintetico)",
+      "kind": "dimensione",
+      "data_kind": "dato_commercio",
+      "statement": "Importazioni totali del segmento nel Paese Demo A (dato sintetico)",
+      "measure": {"value": 1200, "unit": "milioni EUR", "period": "2025"},
+      "status": "VERIFICATO",
+      "source": {"ref": "Statistiche di commercio demo, serie annuale", "date": "2026-02-15", "examined": true},
+      "gaps": [],
+      "proposed_actions": []
+    },
+    {
+      "id": "IN-02",
+      "market": "Paese Demo B (dato sintetico)",
+      "kind": "dimensione",
+      "data_kind": "dato_commercio",
+      "statement": "Importazioni totali del segmento nel Paese Demo B (dato sintetico)",
+      "measure": {"value": 800, "unit": "milioni EUR", "period": "2025"},
+      "status": "VERIFICATO",
+      "source": {"ref": "Statistiche di commercio demo, serie annuale", "date": "2026-02-15", "examined": true},
+      "gaps": [],
+      "proposed_actions": []
+    },
+    {
+      "id": "IN-03",
+      "market": "Paese Demo A (dato sintetico)",
+      "kind": "dazi_barriere",
+      "data_kind": "dato_commercio",
+      "statement": "Il consulente dell'azienda riferisce un dazio per il codice scelto, senza il testo della fonte (dato sintetico)",
+      "measure": null,
+      "declared_value": "indicato a voce, senza periodo né base di calcolo",
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione del consulente (sintetica)", "date": null, "examined": false},
+      "gaps": ["Aliquota e codice merceologico da una fonte ufficiale esaminata e datata"],
+      "proposed_actions": ["Consultare la banca dati tariffaria ufficiale del mercato di destinazione"]
+    },
+    {
+      "id": "IN-04",
+      "market": "Paese Demo B (dato sintetico)",
+      "kind": "canali",
+      "data_kind": "dato_commercio",
+      "statement": "Dato sui canali di distribuzione non raccolto",
+      "measure": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Quote dei canali (distribuzione, vendita diretta) da fonte documentata"],
+      "proposed_actions": ["Cercare studi di settore o dati dell'agenzia di promozione"]
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "CF-01",
+      "kind": "dimensione",
+      "markets": ["Paese Demo A (dato sintetico)", "Paese Demo B (dato sintetico)"],
+      "indicator_ids": ["IN-01", "IN-02"],
+      "limits": null
+    }
+  ],
+  "pending_decisions": ["Confermare codice merceologico e mercati prioritari"]
+}
