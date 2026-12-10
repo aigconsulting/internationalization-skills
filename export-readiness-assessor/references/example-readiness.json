@@ -1,0 +1,46 @@
+{
+  "context": {
+    "company": "Conserve Demo S.r.l. (dato sintetico)",
+    "product": "Conserve vegetali in vasetto di vetro (dato sintetico)",
+    "target_markets": ["Paese Demo A (dato sintetico)"],
+    "as_of": "2026-03-01"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Solo capacità produttiva documentata; le altre dimensioni sono dichiarate o mancanti",
+  "dimensions": [
+    {
+      "id": "DM-01",
+      "area": "capacita_produttiva",
+      "evidence_kind": "evidenza",
+      "statement": "Capacità di confezionamento mensile documentata (dato sintetico)",
+      "measure": {"value": 20000, "unit": "vasetti/mese", "period": "2025"},
+      "status": "VERIFICATO",
+      "source": {"ref": "Scheda di produzione demo", "date": "2026-02-10", "examined": true},
+      "gaps": [],
+      "proposed_actions": []
+    },
+    {
+      "id": "DM-02",
+      "area": "competenze_linguistiche",
+      "evidence_kind": "autovalutazione",
+      "statement": "Il responsabile commerciale dichiara di gestire trattative in inglese (dato sintetico)",
+      "measure": null,
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione del responsabile commerciale (sintetica)", "date": null, "examined": false},
+      "gaps": ["Nessun riscontro documentale sulle competenze linguistiche"],
+      "proposed_actions": ["Raccogliere un riscontro (esperienze o certificazioni) prima di contare sulla dimensione"]
+    },
+    {
+      "id": "DM-03",
+      "area": "vincoli_logistici",
+      "evidence_kind": "evidenza",
+      "statement": "Non fornito",
+      "measure": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Condizioni di trasporto, conservazione e tempi verso il mercato obiettivo"],
+      "proposed_actions": ["Chiedere preventivi a uno spedizioniere"]
+    }
+  ],
+  "pending_decisions": ["Confermare i mercati obiettivo prioritari"]
+}
