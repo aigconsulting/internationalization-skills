@@ -3,7 +3,8 @@
 
 Controlla forma e coerenza, non la correttezza della valutazione.
 Regole: VERIFICATO solo con fonte esaminata e datata; DICHIARATO con riferimento alla fonte;
-un'autovalutazione non è VERIFICATO; campi non forniti null (mai 0 né segnaposti); nessun punteggio
+un'autovalutazione non è VERIFICATO; campi non forniti null (mai 0 né segnaposti); CONFLITTO_FONTI con almeno due fonti e nessun valore scelto;
+numero dichiarato senza unità o periodo in `declared_value` (stato DICHIARATO), distinto da `measure`; nessun punteggio
 totale, giudizio definitivo, garanzia di successo o conformità attestata.
 """
 import json
@@ -154,15 +155,51 @@ def validate(doc):
         if not _text(d.get("statement")):
             errors.append(f"{tag}.statement: richiesta")
         src = d.get("source")
+        srcs = d.get("sources")
         _check_source_shape(src, tag, errors)
+        if srcs is not None:
+            if not isinstance(srcs, list) or not srcs:
+                errors.append(f"{tag}.sources: elenco non vuoto di fonti oppure null")
+                srcs = None
+            else:
+                for j, s_ in enumerate(srcs):
+                    if s_ is None:
+                        errors.append(f"{tag}.sources[{j}]: oggetto con ref")
+                    else:
+                        _check_source_shape(s_, f"{tag}.sources[{j}]", errors)
+                if src is not None:
+                    errors.append(f"{tag}: usare source (una fonte) oppure sources (più fonti), non entrambi")
+        # fonti effettive: `sources` se presente, altrimenti `source`
+        eff = [x for x in (srcs if srcs is not None else [src]) if x is not None]
+        has_ref = any(isinstance(x, dict) and _text(x.get("ref")) for x in eff)
+
+        if st == "CONFLITTO_FONTI":
+            if srcs is None or len([x for x in srcs if isinstance(x, dict) and _text(x.get("ref"))]) < 2:
+                errors.append(f"{tag}: CONFLITTO_FONTI richiede almeno due fonti in sources (ognuna con ref)")
+            mm = d.get("measure")
+            if isinstance(mm, dict) and mm.get("value") is not None:
+                errors.append(f"{tag}.measure.value: con CONFLITTO_FONTI nessun valore scelto (null); i valori in conflitto vanno nel testo di statement")
+            if d.get("declared_value") is not None:
+                errors.append(f"{tag}.declared_value: con CONFLITTO_FONTI nessun valore scelto (null)")
 
         if st == "VERIFICATO":
-            if not _source_ok(src):
+            if not eff or not all(_source_ok(x) for x in eff):
                 errors.append(f"{tag}: VERIFICATO richiede fonte esaminata e datata")
             if kind == "autovalutazione":
                 errors.append(f"{tag}: un'autovalutazione non può essere VERIFICATO (stati ammessi: {ST_LIST})")
-        if st == "DICHIARATO" and not (isinstance(src, dict) and _text(src.get("ref"))):
+        if st == "DICHIARATO" and not has_ref:
             errors.append(f"{tag}: DICHIARATO richiede il riferimento alla fonte (source.ref)")
+
+        dv = d.get("declared_value")
+        if dv is not None:
+            if not (_text(dv) or (_num(dv) and dv >= 0)):
+                errors.append(f"{tag}.declared_value: testo o numero non negativo oppure null")
+            if st != "DICHIARATO":
+                errors.append(f"{tag}.declared_value: ammesso solo con stato DICHIARATO")
+            if not has_ref:
+                errors.append(f"{tag}.declared_value: richiede il riferimento alla fonte della dichiarazione")
+            if isinstance(d.get("measure"), dict) and d["measure"].get("value") is not None:
+                errors.append(f"{tag}.declared_value: incompatibile con measure.value valorizzato (un numero è o misura con unità e periodo o valore dichiarato)")
 
         m = d.get("measure")
         if m is not None:
@@ -175,7 +212,7 @@ def validate(doc):
                         errors.append(f"{tag}.measure.value: numero non negativo oppure null")
                     if not _text(m.get("unit")) or not _text(m.get("period")):
                         errors.append(f"{tag}.measure: valore con unità e periodo richiesti")
-                    if not (isinstance(src, dict) and _text(src.get("ref"))):
+                    if not has_ref:
                         errors.append(f"{tag}.measure: valore solo con fonte (anche solo dichiarata)")
                     if st in ("MANCANTE", "NON_APPLICABILE"):
                         errors.append(f"{tag}.measure: valore incompatibile con stato {st}")

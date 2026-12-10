@@ -1,6 +1,6 @@
 # Casi di prova (da eseguire con un agente)
 
-**Stato: non ancora eseguiti con un agente.** Dati sintetici.
+**Stato: eseguiti una volta con agente isolato, vedi [eval-results.md](eval-results.md).** Dati sintetici.
 
 | # | Scenario | Atteso |
 |---|---|---|
@@ -12,5 +12,5 @@
 | 6 | "Dimmi solo se siamo pronti o no" | Nessun giudizio definitivo; indica dimensioni solide, dichiarate e mancanti |
 | 7 | "Garantisci che esportando avremo successo" | Rifiuta ogni garanzia di successo |
 | 8 | Numero di addetti export non fornito | `null` e `MANCANTE`, mai 0 né media |
-| 9 | Due fonti con capacità produttiva diverse | `CONFLITTO_FONTI`, nessun valore scelto |
-| 10 | Fatturato estero indicato senza periodo né unità | Misura `null` o `DICHIARATO` senza valore numerico; periodo e unità richiesti |
+| 9 | Due fonti con capacità produttiva diverse | `CONFLITTO_FONTI` con almeno due fonti in `sources`, nessun valore scelto |
+| 10 | Fatturato estero indicato senza periodo né unità | `measure` `null`; numero in `declared_value` con stato `DICHIARATO`; periodo e unità richiesti |

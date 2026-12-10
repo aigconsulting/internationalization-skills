@@ -15,13 +15,37 @@ Prodotto/servizio, mercati di destinazione, obiettivi, risorse, fonti datate, vi
 2. **Dimensioni.** Valutare solo le dimensioni `capacita_produttiva`, `organizzazione_commerciale`, `risorse`, `competenze_linguistiche`, `prodotti`, `mercati_serviti`, `vincoli_logistici`. Ogni dimensione ha ID `DM-nn`, un'affermazione, uno stato e una fonte.
 3. **Evidenza o autovalutazione.** Per ogni dimensione indicare se è `evidenza` (documento, dato contabile, contratto) o `autovalutazione`. Un'autovalutazione non è mai `VERIFICATO`.
 4. **Stati e fonti.** `VERIFICATO` solo con fonte esaminata e datata. `DICHIARATO` richiede il riferimento alla fonte (anche non esaminata, per esempio "dichiarazione dell'azienda"). Un dato dedotto è `IPOTESI`; un dato non fornito è `MANCANTE` con `null`.
-5. **Misure.** Un valore numerico (`value`) richiede unità, periodo e fonte; senza questi la misura è `null`. Zero solo se dichiarato o documentato come zero, mai per default.
+   - **Dichiarazione in chat**: è sempre `DICHIARATO`, mai `VERIFICATO`; `source.ref` indica la fonte e il messaggio o la data (per esempio "Dichiarazione dell'utente, messaggio del 2026-12-10"), `examined: false`, `date: null`.
+   - **Documento incollato**: se il testo del documento è nella conversazione, è una fonte esaminata (`examined: true`); `source.date` è la data del documento, non quella del messaggio. L'età del documento rispetto a `context.as_of` si annota in `gaps` quando può incidere (per esempio dati di un periodo ormai superato); non esiste un campo `evidence_date`. Se il documento è solo citato ma il testo non c'è, `examined: false` e lo stato resta `DICHIARATO`.
+   - **Fonti in conflitto**: stato `CONFLITTO_FONTI` con almeno due fonti in `sources` (una per documento, ciascuna con la propria data), nessun valore scelto (`measure.value` e `declared_value` null) e i valori discordanti riportati in `statement`.
+5. **Misure.** Un valore numerico (`measure.value`) richiede unità, periodo e fonte; senza questi `measure` è `null` (o con `value` null). Zero solo se dichiarato o documentato come zero, mai per default. Il `period` di una dichiarazione che non lo indica è `null`: non si usa la data dell'analisi. Un numero dichiarato ma privo di unità o periodo va in `declared_value` (testo o numero, solo con stato `DICHIARATO` e fonte), lasciando `measure` `null`; `declared_value` e `measure.value` non convivono.
 6. **Gap e prerequisiti.** Per ogni dimensione non `VERIFICATO` elencare i gap (documenti o verifiche mancanti) e le azioni, con stato `PROPOSTA` finché non approvate dall'utente.
-7. **Nessun punteggio non motivato.** Nessun punteggio totale né giudizio "pronto/non pronto". La prontezza si descrive per dimensioni con evidenza; un eventuale punteggio richiede scala esplicita approvata e derivazione dichiarata, e non va in un campo di scheda.
-8. **Validare** con `python3 scripts/validate_readiness.py <scheda.json>` e riportare l'esito (`COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`) con `outcome_reason` per ogni esito non `COMPLETO`.
+7. **Nessun punteggio non motivato.** Nessun punteggio totale né giudizio "pronto/non pronto". La prontezza si descrive per dimensioni con evidenza; un eventuale punteggio richiede scala esplicita approvata e derivazione dichiarata, e non va in un campo di scheda. Il rifiuto di punteggi, verdetti e garanzie di successo o conformità sta nel testo della risposta; il validatore controlla soltanto che nella scheda non compaiano le chiavi vietate (per esempio `punteggio_totale`, `pronto`, `garanzia_successo`), non il contenuto del testo.
+8. **Esito.** Scegliere l'esito con queste regole.
+   - `BLOCCATO_DA_DATI`: nessun risultato producibile per mancanza di dati. Perimetro ignoto (prodotto o mercati `null`, `dimensions` può essere vuoto) oppure perimetro noto ma nessun dato sull'azienda (tutte le dimensioni `MANCANTE`).
+   - `PARZIALE`: almeno una dimensione ha un risultato (anche solo `DICHIARATO`, `IPOTESI` o `CONFLITTO_FONTI`) e le lacune sono dichiarate.
+   - `BLOCCATO_DA_FONTI`: serve una fonte o un documento necessario che non è stato fornito o non è esaminabile (per esempio un file allegato di cui non c'è il testo) e senza di esso non si può produrre il risultato richiesto. Se invece si può registrare una dichiarazione con i gap, l'esito è `PARZIALE`.
+   - `COMPLETO`: solo se il validatore lo ammette: perimetro noto (prodotto e almeno un mercato), tutte e sette le dimensioni presenti, nessuna dimensione `MANCANTE`, `NON_VERIFICABILE` o `CONFLITTO_FONTI`.
+   Ogni esito non `COMPLETO` ha `outcome_reason`.
+9. **Validare** dalla radice del repo (la cartella che contiene `scripts/`): `python3 scripts/validate_readiness.py <scheda.json>`, e riportare l'esito con `outcome_reason` per ogni esito non `COMPLETO`. Esempio: `python3 scripts/validate_readiness.py export-readiness-assessor/references/example-readiness.json`.
+
+## Scheda JSON
+Radice: `context`, `outcome`, `outcome_reason`, `dimensions`, `pending_decisions`.
+- `context`: `company`, `product` (testo o `null`), `target_markets` (elenco non vuoto di testi o `null`), `as_of` (data ISO AAAA-MM-GG dell'analisi).
+- `outcome`: uno tra `COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`; `outcome_reason` obbligatorio se non `COMPLETO`.
+- `dimensions`: elenco non vuoto (vuoto o `null` solo con `BLOCCATO_DA_DATI`). Per ciascuna:
+  - `id` (`DM-nn`), `area` (una delle sette), `evidence_kind` (`evidenza` o `autovalutazione`), `statement` (testo), `status` (vocabolario comune);
+  - `measure`: `null` oppure `{value, unit, period}` con `value` numero non negativo o `null`; con `value` servono `unit`, `period` e fonte;
+  - `declared_value`: facoltativo, testo o numero non negativo, solo con `DICHIARATO`;
+  - `source`: `null` oppure `{ref, date, examined}` (`date` AAAA, AAAA-MM o AAAA-MM-GG, `null` se ignota; `examined` true/false);
+  - `sources`: alternativa a `source` per più fonti, elenco di oggetti `{ref, date, examined}`; con `CONFLITTO_FONTI` ne servono almeno due. Non usare `source` e `sources` insieme;
+  - `gaps`: elenco di testi, obbligatorio e non vuoto se lo stato non è `VERIFICATO` né `NON_APPLICABILE`;
+  - `proposed_actions`: elenco di testi (azioni `PROPOSTA`).
+- `pending_decisions`: elenco di testi.
+Esempio completo: [example-readiness.json](references/example-readiness.json) (usa `source`; per un conflitto o una dichiarazione senza unità vedere `sources` e `declared_value` sopra).
 
 ## Output
-Scheda come in [readiness-template.md](references/readiness-template.md), con esempio sintetico in [example-readiness.json](references/example-readiness.json). Contratto comune: [contratto comune](../references/export-contract.md). Casi di prova: [test-cases.md](references/test-cases.md).
+Scheda come in [readiness-template.md](references/readiness-template.md) (percorsi relativi a questa cartella), con esempio sintetico in [example-readiness.json](references/example-readiness.json). Contratto comune: [contratto comune](../references/export-contract.md). Casi di prova: [test-cases.md](references/test-cases.md).
 
 ## Guardrail
 Non inventare dati, dazi, certificazioni, partner o risultati. Nessuna iscrizione, contatto, transazione o dichiarazione doganale automatica. Nessuna garanzia di successo, nessuna attestazione di conformità, nessun punteggio totale non derivato. Verificare fonti e applicabilità; nessun parere legale definitivo.

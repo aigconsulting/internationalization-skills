@@ -71,9 +71,93 @@ class ValidateReadiness(unittest.TestCase):
         errs = validate(a)
         self.assertTrue(any("fuori dal vocabolario" in e and "NON_APPLICABILE" in e and "CONFLITTO_FONTI" in e for e in errs), errs)
 
-    def test_conflict_status_ok_with_gaps(self):
+    def conflict(self):
         a = sample(); d = dm(a, "DM-02"); d["status"] = "CONFLITTO_FONTI"; d["gaps"] = ["risolvere il conflitto"]
+        d["source"] = None
+        d["sources"] = [
+            {"ref": "Scheda di produzione (90.000 pezzi/mese)", "date": "2026-02-05", "examined": True},
+            {"ref": "Bilancio di produzione (70.000 pezzi/mese)", "date": "2026-03-20", "examined": True},
+        ]
+        return a, d
+
+    def test_conflict_with_two_sources_ok(self):
+        a, _ = self.conflict()
         self.assertEqual(validate(a), [])
+
+    def test_conflict_needs_two_sources(self):
+        a, d = self.conflict(); d["sources"] = d["sources"][:1]
+        self.bad(a, "almeno due fonti")
+        a, d = self.conflict(); d.pop("sources"); d["source"] = {"ref": "x", "date": None, "examined": False}
+        self.bad(a, "almeno due fonti")
+
+    def test_conflict_chooses_no_value(self):
+        a, d = self.conflict(); d["measure"] = {"value": 90000, "unit": "pezzi/mese", "period": "2025"}
+        self.bad(a, "nessun valore scelto")
+        a, d = self.conflict(); d["declared_value"] = "90.000 pezzi/mese"
+        self.bad(a, "nessun valore scelto")
+
+    def test_source_and_sources_exclusive_and_shape(self):
+        a, d = self.conflict(); d["source"] = {"ref": "x", "date": None, "examined": False}
+        self.bad(a, "non entrambi")
+        a, d = self.conflict(); d["sources"] = []
+        self.bad(a, "sources")
+        a, d = self.conflict(); d["sources"][0]["date"] = "ieri"
+        self.bad(a, "sources[0].source.date")
+
+    def test_verified_with_sources_needs_all_examined_dated(self):
+        a = sample(); d = dm(a, "DM-01"); d["sources"] = [d.pop("source"), {"ref": "altro", "date": None, "examined": True}]
+        d["source"] = None
+        self.bad(a, "VERIFICATO richiede fonte")
+        d["sources"][1]["date"] = "2026-01"
+        self.assertEqual(validate(a), [])
+
+    def test_declared_value_without_unit_period(self):
+        a = sample(); d = dm(a, "DM-02")
+        d["declared_value"] = "2.400.000 (senza valuta né periodo)"
+        self.assertEqual(validate(a), [])
+        d["declared_value"] = 2400000
+        self.assertEqual(validate(a), [])
+        d["measure"] = {"value": None, "unit": None, "period": None}
+        self.assertEqual(validate(a), [])
+
+    def test_declared_value_still_guarded(self):
+        a = sample(); d = dm(a, "DM-02"); d["declared_value"] = "2.400.000"; d["source"] = None
+        self.bad(a, "DICHIARATO richiede il riferimento")
+        self.bad(a, "declared_value: richiede il riferimento")
+        a = sample(); dm(a, "DM-03")["declared_value"] = 5
+        self.bad(a, "solo con stato DICHIARATO")
+        a = sample(); dm(a, "DM-02")["declared_value"] = -1
+        self.bad(a, "declared_value")
+        a = sample(); dm(a, "DM-02")["declared_value"] = "  "
+        self.bad(a, "declared_value")
+        a = sample(); dm(a, "DM-01")["declared_value"] = "20000"
+        self.bad(a, "incompatibile con measure.value")
+
+    def test_declared_number_without_period_cannot_be_measure(self):
+        a = sample(); dm(a, "DM-02")["measure"] = {"value": 2400000, "unit": None, "period": None}
+        self.bad(a, "unità e periodo")
+
+    def test_period_null_when_unknown(self):
+        a = sample(); dm(a, "DM-02")["measure"] = {"value": None, "unit": "metri/mese", "period": None}
+        self.assertEqual(validate(a), [])
+        a = sample(); dm(a, "DM-02")["measure"] = {"value": None, "unit": "", "period": None}
+        self.bad(a, "measure.unit")
+
+    def test_known_scope_no_data_blocked_by_data(self):
+        a = sample()
+        for d in a["dimensions"]:
+            d.update(status="MANCANTE", measure=None, source=None, statement="Non fornito", gaps=["dato mancante"])
+        a["outcome"] = "BLOCCATO_DA_DATI"; a["outcome_reason"] = "nessun dato sull'azienda"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "COMPLETO"
+        self.assertTrue(validate(a))
+
+    def test_pasted_document_examined_and_dated(self):
+        a = sample(); d = dm(a, "DM-01")
+        d["source"] = {"ref": "Estratto incollato in conversazione (scheda di produzione)", "date": "2026-03-12", "examined": True}
+        self.assertEqual(validate(a), [])
+        d["source"]["date"] = None
+        self.bad(a, "VERIFICATO richiede fonte")
 
     def test_outcome_values_and_reason(self):
         a = sample(); a["outcome"] = "PRONTO"
