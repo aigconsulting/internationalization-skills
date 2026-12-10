@@ -260,8 +260,98 @@ class ValidateMarket(unittest.TestCase):
         self.bad(a, "l'esito è PARZIALE")
 
     def test_blocked_by_sources_known_scope(self):
-        a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
+        a = sample(); a["comparisons"] = []
+        for d in a["indicators"]:
+            d.update(status="MANCANTE", measure=None, source=None, declared_value=None, statement="Dato non raccolto", gaps=["dato mancante"])
+        a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
         self.assertEqual(validate(a), [])
+
+    def test_blocked_by_sources_rejected_when_a_result_exists(self):
+        a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
+        self.bad(a, "BLOCCATO_DA_FONTI solo se nessun indicatore ha un risultato")
+        # conflitto tra sole fonti citate con perimetro noto: PARZIALE ammesso, BLOCCATO_DA_FONTI no
+        a, d = self.conflict(); d["sources"][0]["examined"] = False; d["sources"][1]["examined"] = False
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "x"
+        self.bad(a, "BLOCCATO_DA_FONTI solo se")
+
+    # data_kind null, declared_value strutturato, prodotto generico, documento senza data
+    def test_data_kind_null_allowed_but_not_verified_or_compared_or_complete(self):
+        a = sample(); d = ind(a, "IN-03"); d["data_kind"] = None
+        self.assertEqual(validate(a), [])
+        a = sample(); ind(a, "IN-04")["data_kind"] = None
+        self.assertEqual(validate(a), [])
+        a = sample(); ind(a, "IN-01")["data_kind"] = None
+        self.bad(a, "VERIFICATO richiede data_kind")
+        a = sample(); ind(a, "IN-01")["data_kind"] = "n.d."
+        self.bad(a, "data_kind")
+        a = sample()
+        for i in ("IN-01", "IN-02"):
+            ind(a, i).update(data_kind=None, status="IPOTESI", gaps=["metodo"])
+        self.bad(a, "data_kind) null")
+        a = self.complete(); a["indicators"][2]["data_kind"] = None
+        self.bad(a, "COMPLETO richiede data_kind noto")
+
+    def test_complete_needs_market_data_not_only_sales_target(self):
+        a = self.complete(); a["indicators"][0].update(data_kind="obiettivo_vendita", status="DICHIARATO", gaps=["x"],
+                                                      source={"ref": "Dichiarazione", "date": None, "examined": True})
+        self.bad(a, "mancano")
+
+    def test_declared_value_structured(self):
+        a = sample(); ind(a, "IN-03")["declared_value"] = {"value": 2000000000, "unit": "USD", "period": None}
+        self.assertEqual(validate(a), [])
+        a = sample(); ind(a, "IN-03")["declared_value"] = {"value": 100000, "unit": None, "period": None}
+        self.assertEqual(validate(a), [])
+        for bad in ({"value": None, "unit": "USD", "period": None}, {"value": -1, "unit": "USD"},
+                    {"value": 5, "unit": "n.d.", "period": None}, {"value": 5, "unit": "USD", "period": "TBD"},
+                    {"value": "5", "unit": "USD"}, {"value": 5, "unit": "USD", "currency": "x"}):
+            a = sample(); ind(a, "IN-03")["declared_value"] = bad
+            self.assertTrue(validate(a), bad)
+        a = sample(); ind(a, "IN-04")["declared_value"] = {"value": 5, "unit": "%", "period": None}
+        self.bad(a, "solo con stato DICHIARATO")
+        a = sample(); ind(a, "IN-01")["declared_value"] = {"value": 5, "unit": "%", "period": None}
+        self.bad(a, "incompatibile con measure.value")
+
+    def test_declared_values_never_enter_comparisons(self):
+        # USA in dollari e Canada in euro, senza periodo: solo declared_value, nessun confronto possibile
+        a = sample()
+        for i, (u) in (("IN-01", "USD"), ("IN-02", "EUR")):
+            ind(a, i).update(status="DICHIARATO", measure=None, declared_value={"value": 5, "unit": u, "period": None},
+                             source={"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": None, "examined": False},
+                             gaps=["fonte e periodo"])
+        a["comparisons"][0]["limits"] = "x"
+        self.bad(a, "non ha un valore")
+        a["comparisons"] = []
+        self.assertEqual(validate(a), [])
+        # misure con valute diverse restano rifiutate
+        a = sample(); ind(a, "IN-01")["measure"]["unit"] = "milioni USD"; ind(a, "IN-02")["measure"]["unit"] = "milioni EUR"
+        self.bad(a, "unità diversa")
+
+    def test_conflict_measure_null_or_value_null(self):
+        a, d = self.conflict(); d["measure"] = {"value": None, "unit": None, "period": None}
+        self.assertEqual(validate(a), [])
+        a, d = self.conflict(); d["measure"] = None
+        self.assertEqual(validate(a), [])
+
+    def test_pasted_document_without_date_is_declared_examined(self):
+        a = sample(); d = ind(a, "IN-03")
+        d.update(status="DICHIARATO", measure={"value": 120000, "unit": "unità/anno", "period": "2025"}, declared_value=None,
+                 source={"ref": "Report incollato dall'utente, consultato il 2026-12-10", "date": None, "examined": True},
+                 gaps=["data del documento"])
+        self.assertEqual(validate(a), [])
+        d["status"] = "VERIFICATO"
+        self.bad(a, "VERIFICATO richiede fonte esaminata e datata")
+
+    def test_generic_product_label_rejected_only_as_whole_value(self):
+        for p in ("prodotto X", "un prodotto", "Il mio prodotto", "servizio", "prodotto generico"):
+            a = sample(); a["context"]["product"] = p
+            self.bad(a, "etichetta generica")
+        for p in ("Prodotto X-200 per caffè", "Conserve di prodotto locale", "macchine per caffè"):
+            a = sample(); a["context"]["product"] = p
+            self.assertEqual(validate(a), [], p)
+        a = sample(); a["context"]["product"] = "prodotto X"
+        a["outcome"] = "PARZIALE"
+        self.assertTrue(any("perimetro ignoto" in e for e in validate(a)))
 
     def test_outcome_values_and_reason(self):
         a = sample(); a["outcome"] = "PRONTO"
