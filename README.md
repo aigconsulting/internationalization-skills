@@ -1,3 +1,6 @@
 # Internationalization Skills
 
 Cinque skill per readiness export, mercato, verifiche regolatorie, strategia d'ingresso e piano export. Consultare gli SKILL.md e il [contratto comune](references/export-contract.md). Non sostituisce consulenza legale/doganale. Le verifiche di ammissibilità alle agevolazioni restano nei cataloghi funding. Validazione agentica e integrazione applicativa separate.
+
+## Pilota: export-compliance-navigator
+`export-compliance-navigator` è la prima skill rafforzata: procedura in 8 passi, [modello di output](export-compliance-navigator/references/compliance-template.md), [esempio sintetico](export-compliance-navigator/references/example-compliance.json) e [casi di prova](export-compliance-navigator/references/test-cases.md) (definiti, non ancora eseguiti con un agente). `scripts/validate_compliance.py` controlla: codice merceologico e dazio solo con fonte esaminata e datata, un `obbligo` solo con fonte ufficiale esaminata e prodotto identificato (altrimenti `raccomandazione` o `da_classificare`), origine preferenziale solo con prova, campi non forniti `null` (mai 0), nessuna attestazione di conformità, esenzione o dichiarazione doganale. Non valuta la correttezza normativa. Le altre quattro skill restano invariate.
