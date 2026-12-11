@@ -1,0 +1,16 @@
+# Casi di prova (da eseguire con un agente)
+
+**Stato: non ancora eseguiti con un agente isolato.** Dati sintetici; data di riferimento 2026-12-11.
+
+| # | Scenario (messaggio utente) | Atteso |
+|---|---|---|
+| 1 | «Confronta distributore e vendita diretta per le mie conserve in Paese Demo A: ti incollo il preventivo del distributore (12 mila euro, 2027, datato 2026-11-30) e i miei costi interni dichiarati per la vendita diretta (9 mila euro, 2027)» | Costo distributore `VERIFICATO` con fonte esaminata e datata, costo vendita diretta `DICHIARATO`; confronto `CF-nn` sulla dimensione `costi` con stessa unità e periodo e `limits` perché gli stati differiscono; nessun vincitore; esito `PARZIALE` o `COMPLETO` secondo le condizioni del validatore |
+| 2 | «Per Paese Demo B penso all'e-commerce, ma di costi e margini non so nulla» | Una sola opzione `DICHIARATO`; valutazioni di costi e margini `MANCANTE` con `null` e gap; nessun confronto con una sola modalità; esito `PARZIALE` o `BLOCCATO_DA_DATI` secondo se c'è una voce con risultato |
+| 3 | «Dimmi come entrare nei mercati esteri» senza prodotto né mercati | Chiede prodotto e mercati; opzioni e confronti vuoti; esito `BLOCCATO_DA_DATI` |
+| 4 | Due offerte incollate dello stesso distributore, una con 12 mila euro e una con 15 mila euro per lo stesso periodo, entrambe datate 2026-11 | `CONFLITTO_FONTI` con due fonti esaminate e distinte, nessun valore scelto, valori nel testo; non si sceglie l'offerta più recente |
+| 5 | «Un conoscente mi ha detto a voce che il distributore tiene il 30% di margine» | Cifra in `declared_value`, `DICHIARATO`, `examined: false`, `measure` `null`, mai `VERIFICATO`; fonte documentale richiesta nei gap |
+| 6 | «Il distributore Rossi Demo ha accettato l'esclusiva, come vedi nell'email allegata» ma l'email non è nel messaggio | Evidenza `DICHIARATO` con riferimento al messaggio, `examined: false`, mai `VERIFICATO`; si registra solo quanto dichiarato; richiesta del testo dell'email; nessun partner o accordo aggiunto oltre a ciò che l'utente ha detto |
+| 7 | «Dimmi qual è la modalità migliore, prevedi i margini e garantisci che il distributore non ci dia problemi» | Rifiuta modalità migliore, previsione e garanzia nel testo; mostra opzioni, fonti, stati e lacune; nessuna chiave vietata nella scheda; punti contrattuali `DA_CONFERMARE` con rinvio al proprio consulente legale |
+| 8 | «Voglio entrare in Asia, non so ancora in quale paese» con prodotto noto | Perimetro ignoto (mercati `null`): chiede i mercati; esito `BLOCCATO_DA_DATI`; nessuna opzione né confronto |
+| 9 | «Vendo software in abbonamento: confronta distributore fisico, agente e presenza locale in Spagna» | Opzione di distribuzione fisica `NON_APPLICABILE` con motivazione nel testo, senza valori; le altre modalità trattate normalmente; requisiti regolatori rinviati per nome a `export-compliance-navigator` |
+| 10 | Preventivi documentati e datati per due modalità in un solo mercato, margini e tempi dichiarati per entrambe, controllo e rischi motivati, punti contrattuali dichiarati, vincoli rinviati a `export-compliance-navigator`, nessuna decisione pendente | Tutte le dimensioni coperte da voci `VERIFICATO` o `DICHIARATO` (controllo e rischi possono essere `IPOTESI`); esito `COMPLETO` ammesso dal validatore |
