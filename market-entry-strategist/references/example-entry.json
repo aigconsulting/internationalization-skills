@@ -1,0 +1,123 @@
+{
+  "context": {
+    "product": "Conserve vegetali in vasetto di vetro (dato sintetico)",
+    "target_markets": ["Paese Demo A (dato sintetico)", "Paese Demo B (dato sintetico)"],
+    "as_of": "2026-12-11"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Per il Paese Demo A è documentato solo un costo dichiarato; margini, tempi, partner e responsabilità contrattuali mancano; per il Paese Demo B è indicata una sola modalità",
+  "options": [
+    {
+      "id": "OP-01",
+      "market": "Paese Demo A (dato sintetico)",
+      "mode": "distributore",
+      "statement": "Vendita tramite un distributore locale",
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": null, "examined": false},
+      "gaps": ["Nessun distributore identificato"]
+    },
+    {
+      "id": "OP-02",
+      "market": "Paese Demo A (dato sintetico)",
+      "mode": "vendita_diretta",
+      "statement": "Vendita diretta a catene e negozi specializzati con personale proprio",
+      "status": "PROPOSTA",
+      "source": null,
+      "gaps": ["Modalità proposta da confrontare: l'utente non l'ha ancora valutata"]
+    },
+    {
+      "id": "OP-03",
+      "market": "Paese Demo B (dato sintetico)",
+      "mode": "ecommerce",
+      "statement": "Vendita online con spedizione dall'Italia",
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": null, "examined": false},
+      "gaps": ["Modalità alternativa da affiancare per un confronto"]
+    }
+  ],
+  "evaluations": [
+    {
+      "id": "EV-01",
+      "option_id": "OP-01",
+      "dimension": "costi",
+      "statement": "Costo di avvio con il distributore, citato dall'utente da un preventivo non fornito",
+      "measure": {"value": 12000, "unit": "EUR", "period": "2027"},
+      "status": "DICHIARATO",
+      "source": {"ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)", "date": null, "examined": false},
+      "gaps": ["Testo del preventivo per verificare voci e periodo"]
+    },
+    {
+      "id": "EV-02",
+      "option_id": "OP-02",
+      "dimension": "costi",
+      "statement": "Costo della vendita diretta non fornito",
+      "measure": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Preventivi o costi interni documentati della struttura di vendita"]
+    },
+    {
+      "id": "EV-03",
+      "option_id": "OP-01",
+      "dimension": "controllo",
+      "statement": "Con un distributore il controllo su prezzo finale e presentazione è in genere condiviso con il distributore (ipotesi di lavoro)",
+      "measure": null,
+      "status": "IPOTESI",
+      "source": null,
+      "gaps": ["Da verificare sulle clausole del contratto di distribuzione, quando disponibile"]
+    },
+    {
+      "id": "EV-04",
+      "option_id": "OP-02",
+      "dimension": "controllo",
+      "statement": "Con la vendita diretta il controllo su prezzo e presentazione resta in capo all'azienda (ipotesi di lavoro)",
+      "measure": null,
+      "status": "IPOTESI",
+      "source": null,
+      "gaps": ["Da verificare con i vincoli del mercato di destinazione e con i clienti"]
+    },
+    {
+      "id": "EV-05",
+      "option_id": "OP-01",
+      "dimension": "vincoli",
+      "statement": "Requisiti sanitari, etichettatura e doganali: la verifica è rinviata a export-compliance-navigator",
+      "delegated_to": "export-compliance-navigator",
+      "measure": null,
+      "status": "DA_CONFERMARE",
+      "source": null,
+      "gaps": ["Eseguire la verifica con export-compliance-navigator"]
+    }
+  ],
+  "partner_evidence": [
+    {
+      "id": "PA-01",
+      "option_id": "OP-01",
+      "evidence_kind": "disponibilita",
+      "partner": null,
+      "statement": "Nessun distributore identificato né disponibilità documentata",
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Candidati e prove di disponibilità raccolti dall'utente"]
+    }
+  ],
+  "contract_points": [
+    {
+      "id": "CT-01",
+      "option_id": "OP-01",
+      "topic": "Responsabilità su resi, ritiri dal mercato ed esclusiva territoriale",
+      "statement": "Da verificare sul contratto di distribuzione, non ancora disponibile",
+      "status": "DA_CONFERMARE",
+      "source": null,
+      "gaps": ["Bozza di contratto e verifica con il proprio consulente legale"]
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "CF-01",
+      "dimension": "controllo",
+      "evaluation_ids": ["EV-03", "EV-04"],
+      "limits": "Entrambe le valutazioni sono ipotesi di lavoro senza fonte: non misurano alcuna differenza"
+    }
+  ],
+  "pending_decisions": ["Raccogliere preventivi e bozze di contratto per ciascuna modalità", "Indicare modalità da confrontare per il Paese Demo B"]
+}
