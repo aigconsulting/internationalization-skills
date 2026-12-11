@@ -17,6 +17,8 @@ jobs:
         run: python3 scripts/validate_readiness.py export-readiness-assessor/references/example-readiness.json
       - name: Validazione della scheda di esempio (mercato)
         run: python3 scripts/validate_market.py international-market-analyzer/references/example-market.json
+      - name: Validazione della scheda di esempio (piano export)
+        run: python3 scripts/validate_plan.py export-plan-designer/references/example-plan.json
       - name: Vocabolario di stati (skills-core, commit fissato)
         uses: actions/checkout@v4
         with:

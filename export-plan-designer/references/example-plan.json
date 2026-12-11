@@ -1,0 +1,170 @@
+{
+  "context": {
+    "product": "Conserve vegetali in vasetto di vetro (dato sintetico)",
+    "target_markets": ["Paese Demo A (dato sintetico)", "Paese Demo B (dato sintetico)"],
+    "horizon": {"start": "2027-01", "end": "2027-12"},
+    "as_of": "2026-12-11"
+  },
+  "outcome": "PARZIALE",
+  "outcome_reason": "Obiettivo, prezzo e volumi dichiarati solo per il Paese Demo A; per il Paese Demo B mancano attività e costi; criteri di priorità non approvati",
+  "criteria": [
+    {
+      "id": "CR-01",
+      "statement": "Criterio di priorità proposto: accessibilità del mercato in termini di barriere documentate",
+      "status": "PROPOSTA",
+      "source": null,
+      "gaps": ["Il criterio va approvato dal titolare del piano prima di ordinare i mercati"]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "OB-01",
+      "statement": "Fatturato export verso il Paese Demo A (obiettivo dichiarato dall'utente, dato sintetico)",
+      "metric": "fatturato export annuo",
+      "measure": {"value": 150000, "unit": "EUR", "period": "2027"},
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": null, "examined": false},
+      "gaps": ["Obiettivo da approvare formalmente (DECISIONE_APPROVATA) prima di usarlo come riferimento"]
+    },
+    {
+      "id": "OB-02",
+      "statement": "Obiettivo per il Paese Demo B non ancora formulato",
+      "metric": null,
+      "measure": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Obiettivo e periodo per il Paese Demo B"]
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "AS-01",
+      "statement": "Prezzo medio di vendita per vasetto, dichiarato dall'utente (dato sintetico)",
+      "measure": {"value": 3.2, "unit": "EUR/vasetto", "period": "2027"},
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": null, "examined": false},
+      "gaps": ["Prezzo da confermare con listino o preventivo documentato"]
+    },
+    {
+      "id": "AS-02",
+      "statement": "Vasetti venduti nel Paese Demo A, dichiarati dall'utente (dato sintetico)",
+      "measure": {"value": 40000, "unit": "vasetti", "period": "2027"},
+      "status": "DICHIARATO",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": null, "examined": false},
+      "gaps": ["Volume da sostenere con dati di mercato e capacità produttiva documentati"]
+    }
+  ],
+  "activities": [
+    {
+      "id": "AT-01",
+      "statement": "Avvio della distribuzione tramite un distributore locale nel Paese Demo A",
+      "market": "Paese Demo A (dato sintetico)",
+      "channel": "distributore",
+      "start": "2027-01",
+      "end": "2027-06",
+      "objective_ids": ["OB-01"],
+      "depends_on": [],
+      "status": "PROPOSTA",
+      "source": null,
+      "gaps": ["Nessun distributore identificato: nessun accordo o disponibilità è attribuito"]
+    },
+    {
+      "id": "AT-02",
+      "statement": "Partecipazione a una fiera di settore nel Paese Demo A",
+      "market": "Paese Demo A (dato sintetico)",
+      "channel": null,
+      "start": "2027-07",
+      "end": null,
+      "objective_ids": ["OB-01"],
+      "depends_on": ["AT-01"],
+      "status": "PROPOSTA",
+      "source": null,
+      "gaps": ["Fiera, date e condizioni da individuare presso fonti ufficiali o l'agenzia di promozione"]
+    }
+  ],
+  "costs": [
+    {
+      "id": "CS-01",
+      "activity_id": "AT-01",
+      "statement": "Costo di avvio della distribuzione, citato dall'utente da un preventivo non fornito",
+      "measure": {"value": 12000, "unit": "EUR", "period": "2027"},
+      "status": "DICHIARATO",
+      "source": {"ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)", "date": null, "examined": false},
+      "gaps": ["Testo del preventivo per verificare voci e periodo"]
+    },
+    {
+      "id": "CS-02",
+      "activity_id": "AT-02",
+      "statement": "Costo della fiera non fornito",
+      "measure": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Preventivo o listino ufficiale della fiera"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-01",
+      "statement": "Ricavi 2027 nel Paese Demo A calcolati dalle ipotesi dichiarate (calcolo condizionato, non una previsione)",
+      "result_kind": "ricavi",
+      "assumption_ids": ["AS-01", "AS-02"],
+      "method": "Ricavi = prezzo medio per vasetto moltiplicato per vasetti venduti, entrambi dichiarati dall'utente",
+      "measure": {"value": 128000, "unit": "EUR", "period": "2027"},
+      "status": "IPOTESI",
+      "source": null,
+      "gaps": ["Il risultato vale solo se le due ipotesi dichiarate vengono confermate da fonti"]
+    }
+  ],
+  "kpis": [
+    {
+      "id": "KP-01",
+      "objective_id": "OB-01",
+      "statement": "Fatturato export verso il Paese Demo A: soglia intermedia non dichiarata",
+      "measure": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Soglia e cadenza di misura da dichiarare"]
+    }
+  ],
+  "priorities": [
+    {
+      "id": "PM-01",
+      "market": "Paese Demo A (dato sintetico)",
+      "statement": "Priorità non assegnata: criteri non approvati",
+      "criteria_ids": [],
+      "priority_order": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Criteri approvati dal titolare del piano"]
+    },
+    {
+      "id": "PM-02",
+      "market": "Paese Demo B (dato sintetico)",
+      "statement": "Priorità non assegnata: criteri non approvati",
+      "criteria_ids": [],
+      "priority_order": null,
+      "status": "MANCANTE",
+      "source": null,
+      "gaps": ["Criteri approvati dal titolare del piano"]
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "PR-01",
+      "statement": "Requisiti sanitari, etichettatura e doganali per il Paese Demo A: la verifica è rinviata a export-compliance-navigator",
+      "delegated_to": "export-compliance-navigator",
+      "status": "DA_CONFERMARE",
+      "source": null,
+      "gaps": ["Eseguire la verifica con export-compliance-navigator"]
+    },
+    {
+      "id": "PR-02",
+      "statement": "Ammissibilità a eventuali agevolazioni: la verifica è rinviata a business-funding-skills",
+      "delegated_to": "business-funding-skills",
+      "status": "DA_CONFERMARE",
+      "source": null,
+      "gaps": ["Verifica dei cataloghi funding"]
+    }
+  ],
+  "pending_decisions": ["Approvare obiettivi e criteri di priorità", "Fornire il preventivo citato e le attività per il Paese Demo B"]
+}
