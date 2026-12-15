@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_common import *  # noqa: E402,F401,F403  (modulo comune: references/export-contract.md)
 from export_common import (  # noqa: E402
-    _scannable, _check_common_sections, _iso, _pad, _text_or_null, _real_text, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run,
+    _scannable, _num, _check_common_sections, _iso, _pad, _text_or_null, _real_text, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run,
 )
 
 
@@ -66,6 +66,37 @@ def _cycle(deps):
         state[n] = 2
         return False
     return any(visit(n, set()) for n in deps)
+
+
+FORMULAS = ("prodotto", "somma", "differenza")
+
+
+def _check_formula(d, tag, aids, known_item, errors):
+    """Ricalcola il risultato di scenario dai valori delle ipotesi, nell'ordine di assumption_ids."""
+    f = d.get("formula")
+    if f not in FORMULAS:
+        errors.append(f"{tag}.formula: una tra {list(FORMULAS)} (richiesta con un risultato: il validatore ricalcola il valore)")
+        return
+    vals = []
+    for a in aids:
+        o = known_item("assumptions", a)
+        om = o.get("measure") if o else None
+        if not isinstance(om, dict) or not _num(om.get("value")):
+            return
+        vals.append(om["value"])
+    if not vals:
+        return
+    if f == "prodotto":
+        calc = 1
+        for v in vals:
+            calc *= v
+    elif f == "somma":
+        calc = sum(vals)
+    else:
+        calc = vals[0] - sum(vals[1:])
+    got = d["measure"]["value"]
+    if _num(got) and abs(got - calc) > max(abs(calc) * 0.005, 0.01):
+        errors.append(f"{tag}.measure.value: non corrisponde alla formula {f} applicata alle ipotesi {aids} (atteso {calc:g})")
 
 
 def validate(doc):
@@ -210,6 +241,7 @@ def validate(doc):
                 om = o.get("measure") if o else None
                 if not o or not isinstance(om, dict) or om.get("value") is None or o.get("status") not in NUM_STATUSES:
                     errors.append(f"{tag}: l'ipotesi {a} non ha un valore da fonte, dichiarazione o decisione: il risultato non è calcolabile")
+            _check_formula(d, tag, aids, known_item, errors)
             if d.get("status") != "IPOTESI":
                 errors.append(f"{tag}.status: un risultato di scenario è IPOTESI (calcolo condizionato, non una previsione)")
         elif d.get("status") == "IPOTESI":

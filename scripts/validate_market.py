@@ -132,6 +132,8 @@ def _check_comparisons(doc, ctx, inds, errors):
             errors.append(f"{tag}: indicatori non omogenei, tipo diverso da kind")
         if c.get("kind") == "dimensione" and any(i.get("data_kind") is None for i in refs):
             errors.append(f"{tag}: indicatori non confrontabili, natura del dato (data_kind) null")
+        if len({_norm(i.get("segment")) for i in refs}) > 1:
+            errors.append(f"{tag}: indicatori non omogenei, segmento (segment) diverso")
         if len({i.get("data_kind") for i in refs}) > 1:
             errors.append(f"{tag}: indicatori non omogenei, natura del dato diversa (dato_commercio, domanda_stimata, obiettivo_vendita)")
         vals = []
@@ -204,7 +206,7 @@ def validate(doc):
         errors.append("indicators: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors
 
-    seen, states, pairs, unexamined, nodk, rstates = set(), [], set(), False, [], []
+    seen, states, pairs, unexamined, nodk, rstates, valued = set(), [], set(), False, [], [], {}
     for n, d in enumerate(inds):
         did = d.get("id") if isinstance(d, dict) else None
         tag = did if isinstance(did, str) else f"indicators[{n}]"
@@ -217,9 +219,15 @@ def validate(doc):
             errors.append(f"{tag}: id duplicato")
         seen.add(did)
         mkt, kind, dk, st = d.get("market"), d.get("kind"), d.get("data_kind"), d.get("status")
+        # obiettivo di vendita dichiarato senza mercato attribuito (più mercati): non conta per l'esito
+        unattributed = (mkt is None and isinstance(tm, list) and len(tm) > 1 and kind == "dimensione"
+                        and dk == "obiettivo_vendita" and st == "DICHIARATO")
+        seg = d.get("segment")
+        if seg is not None and not (_text(seg) and not _placeholder(seg)):
+            errors.append(f"{tag}.segment: testo (per esempio il canale o la fascia) oppure null")
         if mkt is not None and not (_text(mkt) and not _placeholder(mkt)):
             errors.append(f"{tag}.market: testo oppure null (non un segnaposto)")
-        elif mkt is None and tm is not None:
+        elif mkt is None and tm is not None and not unattributed:
             errors.append(f"{tag}.market: null solo se context.target_markets è null")
         elif mkt is not None and isinstance(tm, list) and mkt not in tm:
             errors.append(f"{tag}.market: mercato non presente in context.target_markets")
@@ -231,7 +239,8 @@ def validate(doc):
             errors.append(f"{tag}.data_kind: solo per kind dimensione; per {kind} è null")
         if st not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune, ammessi {ST_LIST}")
-        states.append(st)
+        if not unattributed:
+            states.append(st)
         if st == "NON_APPLICABILE" and dk is not None:
             errors.append(f"{tag}.data_kind: null per un indicatore NON_APPLICABILE (nessun dato, solo la motivazione in statement)")
         if kind in KINDS and mkt is not None and (kind != "dimensione" or dk in ("dato_commercio", "domanda_stimata")
@@ -257,9 +266,13 @@ def validate(doc):
                     errors.append(f"{tag}: usare source (una fonte) oppure sources (più fonti), non entrambi")
         eff = [x for x in (srcs if srcs is not None else [src]) if x is not None]
         has_ref = any(isinstance(x, dict) and _text(x.get("ref")) for x in eff)
-        rstates.append((st, has_ref))
-        if any(isinstance(x, dict) and x.get("examined") is not True for x in eff):
+        if not unattributed:
+            rstates.append((st, has_ref))
+        if dk != "obiettivo_vendita" and any(isinstance(x, dict) and x.get("examined") is not True for x in eff):
             unexamined = True
+        mv = d.get("measure")
+        if isinstance(mv, dict) and mv.get("value") is not None and mkt is not None:
+            valued.setdefault((mkt, kind, dk), []).append((tag, seg))
 
         if st == "CONFLITTO_FONTI":
             if srcs is None or len([x for x in srcs if isinstance(x, dict) and _text(x.get("ref"))]) < 2:
@@ -335,6 +348,11 @@ def validate(doc):
         if acts is not None and not (isinstance(acts, list) and all(_text(a) for a in acts)):
             errors.append(f"{tag}.proposed_actions: elenco di testi")
 
+    for (mk_, kind_, _dk), lst in valued.items():
+        if len(lst) > 1:
+            segs = [sg for _, sg in lst]
+            if any(sg is None for sg in segs) or len({_norm(sg) for sg in segs}) < len(segs):
+                errors.append(f"{', '.join(t for t, _ in lst)}: più valori dello stesso tipo ({kind_}) per {mk_}: ognuno con un segment distinto (per esempio il canale)")
     if not scope_known:
         for n_, d_ in enumerate(inds):
             if isinstance(d_, dict) and d_.get("status") not in UNKNOWN_SCOPE_STATUSES:

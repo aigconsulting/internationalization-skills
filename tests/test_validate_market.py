@@ -477,6 +477,59 @@ class ValidateMarket(unittest.TestCase):
                                                        statement="Servizio online: nessun canale fisico")
         self.assertEqual(validate(a), [])
 
+    # Tema 8 della prima prova cieca: più valori dello stesso tipo, obiettivo non attribuito
+    def two_channels(self):
+        a = sample(); a["comparisons"] = []
+        src = {"ref": "Studio di settore incollato", "date": "2026-01-10", "examined": True}
+        for i, seg in ((5, "grande distribuzione"), (6, "negozi specializzati")):
+            a["indicators"].append({"id": f"IN-0{i}", "market": A, "kind": "canali", "data_kind": None, "segment": seg,
+                                    "statement": f"Quota del canale {seg} (dato sintetico)",
+                                    "measure": {"value": 10 * i, "unit": "% vendite", "period": "2025"},
+                                    "status": "VERIFICATO", "source": dict(src), "gaps": []})
+        return a
+
+    def test_segments_for_multiple_values(self):
+        self.assertEqual(validate(self.two_channels()), [])
+        a = self.two_channels(); a["indicators"][-1]["segment"] = None
+        self.bad(a, "segment distinto")
+        a = self.two_channels(); a["indicators"][-1]["segment"] = "grande distribuzione"
+        self.bad(a, "segment distinto")
+
+    def test_comparison_same_segment(self):
+        a = sample(); ind(a, "IN-01")["segment"] = "vetro"
+        self.bad(a, "segmento (segment) diverso")
+        ind(a, "IN-02")["segment"] = "vetro"
+        self.assertEqual(validate(a), [])
+
+    def test_unattributed_sales_target(self):
+        a = sample()
+        a["indicators"].append({"id": "IN-05", "market": None, "kind": "dimensione", "data_kind": "obiettivo_vendita",
+                                "statement": "Obiettivo di vendita complessivo dichiarato, senza indicare il mercato",
+                                "measure": {"value": 50000, "unit": "vasetti", "period": "2027"}, "status": "DICHIARATO",
+                                "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": None, "examined": False},
+                                "gaps": ["Chiedere a quale mercato si riferisce"]})
+        self.assertEqual(validate(a), [])
+        a["indicators"][-1]["status"] = "IPOTESI"
+        self.bad(a, "market")
+        a["indicators"][-1]["status"] = "DICHIARATO"; a["context"]["target_markets"] = [A]
+        a["comparisons"] = []; a["indicators"] = [i for i in a["indicators"] if i["market"] in (A, None)]
+        self.bad(a, "market")
+
+    def test_unattributed_target_does_not_count_for_outcome(self):
+        a = self.complete(); a["context"]["target_markets"] = [A, B]
+        for k in ("dimensione", "dazi_barriere", "concorrenza", "canali"):
+            n = len(a["indicators"]) + 1
+            a["indicators"].append({"id": f"IN-{n:02d}", "market": B, "kind": k,
+                                    "data_kind": "dato_commercio" if k == "dimensione" else None,
+                                    "statement": f"Indicatore {k} B", "measure": {"value": 5, "unit": "unità demo",
+                                    "period": "2026-01-01" if k == "dazi_barriere" else "2025"}, "status": "VERIFICATO",
+                                    "source": {"ref": "Fonte ufficiale demo", "date": "2026-02-20", "examined": True}, "gaps": []})
+        a["indicators"].append({"id": "IN-09", "market": None, "kind": "dimensione", "data_kind": "obiettivo_vendita",
+                                "statement": "Obiettivo complessivo", "measure": None, "declared_value": "il doppio dell'anno scorso",
+                                "status": "DICHIARATO", "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10",
+                                                                   "date": None, "examined": False}, "gaps": ["mercato"]})
+        self.assertEqual(validate(a), [])
+
     def test_ids_duplicate_and_format(self):
         a = sample(); a["indicators"][1]["id"] = "IN-01"
         self.bad(a, "id duplicato")

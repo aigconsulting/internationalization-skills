@@ -30,6 +30,7 @@ PLACEHOLDERS = {
 CADENCE_UNIT = re.compile(
     r"/\s*(mese|mesi|anno|anni|giorno|giorni|settimana|settimane|trimestre|semestre|ora|ore|turno|"
     r"month|year|day|week|quarter|hour)\b", re.IGNORECASE)
+DURATION_UNIT = re.compile(r"^(giorni|giorno|settimane|settimana|mesi|mese|anni|anno)( lavorativi| solari)?$", re.IGNORECASE)
 GENERIC_PRODUCT = re.compile(
     r"^(il |un |lo |una |mio |il mio |un mio )?(prodotto|servizio|bene|articolo)( (x|y|z|a|b|generico|qualsiasi|tipo))?$",
     re.IGNORECASE)
@@ -178,7 +179,7 @@ def _check_declared_figures(d, tag, st, eff, errors, text_field="statement"):
             errors.append(f"{tag}.measure: una quantità espressa a parole («{hit.group(0)}») non si converte in cifra: resta nel testo")
 
 
-def _check_measure(m, tag, st, has_ref, errors, value_statuses, need_ref=True):
+def _check_measure(m, tag, st, has_ref, errors, value_statuses, need_ref=True, duration_ok=False):
     if m is None:
         return
     if not isinstance(m, dict):
@@ -198,7 +199,8 @@ def _check_measure(m, tag, st, has_ref, errors, value_statuses, need_ref=True):
         errors.append(f"{tag}.measure.value: numero non negativo oppure null")
     unit_ok = _real_text(m.get("unit"))
     period_ok = (m.get("period") is not None and _period_ok(m.get("period"))) or (
-        m.get("period") is None and unit_ok and bool(CADENCE_UNIT.search(m["unit"])))
+        m.get("period") is None and unit_ok and (bool(CADENCE_UNIT.search(m["unit"]))
+                                                 or (duration_ok and bool(DURATION_UNIT.match(m["unit"].strip())))))
     if not unit_ok or not period_ok:
         errors.append(f"{tag}.measure: valore con unità e periodo richiesti (period null solo se l'unità include la cadenza, per esempio t/mese)")
     if need_ref and not has_ref:
@@ -210,7 +212,7 @@ def _check_measure(m, tag, st, has_ref, errors, value_statuses, need_ref=True):
 
 
 def _check_item(d, tag, errors, *, verifiable=True, value_statuses=NUM_STATUSES, allowed=None,
-                text_field="statement", need_ref=True):
+                text_field="statement", need_ref=True, duration_ok=False):
     """Controlli comuni a ogni voce. Restituisce (status, effective_sources, has_ref, unexamined)."""
     st = d.get("status")
     if st not in STATUSES:
@@ -282,7 +284,7 @@ def _check_item(d, tag, errors, *, verifiable=True, value_statuses=NUM_STATUSES,
             errors.append(f"{tag}.declared_value: richiede il riferimento alla fonte della dichiarazione")
         if isinstance(d.get("measure"), dict) and d["measure"].get("value") is not None:
             errors.append(f"{tag}.declared_value: incompatibile con measure.value valorizzato")
-    _check_measure(d.get("measure"), tag, st, has_ref, errors, value_statuses, need_ref)
+    _check_measure(d.get("measure"), tag, st, has_ref, errors, value_statuses, need_ref, duration_ok)
     _check_declared_figures(d, tag, st, eff, errors, text_field)
     if isinstance(d.get("measure"), dict) and d["measure"].get("value") is not None and st in ("MANCANTE", "NON_APPLICABILE"):
         errors.append(f"{tag}.measure: valore incompatibile con stato {st}")

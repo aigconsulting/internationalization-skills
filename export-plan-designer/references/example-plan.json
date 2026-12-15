@@ -112,6 +112,7 @@
       "statement": "Ricavi 2027 nel Paese Demo A calcolati dalle ipotesi dichiarate (calcolo condizionato, non una previsione)",
       "result_kind": "ricavi",
       "assumption_ids": ["AS-01", "AS-02"],
+      "formula": "prodotto",
       "method": "Ricavi = prezzo medio per vasetto moltiplicato per vasetti venduti, entrambi dichiarati dall'utente",
       "measure": {"value": 128000, "unit": "EUR", "period": "2027"},
       "status": "IPOTESI",

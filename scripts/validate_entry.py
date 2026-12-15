@@ -40,6 +40,7 @@ OP_RE, EV_RE, PA_RE = re.compile(r"^OP-\d{2,}$"), re.compile(r"^EV-\d{2,}$"), re
 CT_RE, CF_RE = re.compile(r"^CT-\d{2,}$"), re.compile(r"^CF-\d{2,}$")
 NOT_COMPLIANCE_RE = re.compile(r"fiscal|tributar|societari|stabile organizzazione|prezzi di trasferimento|transfer pricing",
                                re.IGNORECASE)
+MARGIN_HOLDERS = {"azienda", "partner"}
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 
 
@@ -98,8 +99,13 @@ def validate(doc):
         dim = d.get("dimension")
         if dim not in DIMENSIONS:
             errors.append(f"{tag}.dimension: una tra {list(DIMENSIONS)}")
-        res = _check_item(d, tag, errors, allowed=EVAL_STATUSES)
+        res = _check_item(d, tag, errors, allowed=EVAL_STATUSES, duration_ok=(dim == "tempi"))
         st = res[0]
+        mh = d.get("margin_holder")
+        if mh is not None and mh not in MARGIN_HOLDERS:
+            errors.append(f"{tag}.margin_holder: uno tra {sorted(MARGIN_HOLDERS)} oppure null (titolare del margine non indicato)")
+        elif mh is not None and dim != "margini":
+            errors.append(f"{tag}.margin_holder: solo per la dimensione margini")
         states.append((st, res[2], d.get("delegated_to") is not None))
         if res[3] and st not in ("DICHIARATO", "DECISIONE_APPROVATA"):
             unexamined_bad.append(tag)
@@ -181,6 +187,8 @@ def validate(doc):
             errors.append(f"{tag}: il confronto è fra modalità dello stesso mercato")
         if len({o.get("mode") for o in opts}) < len(opts):
             errors.append(f"{tag}: le valutazioni devono riguardare modalità diverse")
+        if dim == "margini" and len({r.get("margin_holder") for r in refs}) > 1:
+            errors.append(f"{tag}: margini non omogenei, titolare del margine (margin_holder) diverso o non indicato")
         vals = [r.get("measure") for r in refs]
         have = [isinstance(m, dict) and m.get("value") is not None for m in vals]
         if any(have) and not all(have):

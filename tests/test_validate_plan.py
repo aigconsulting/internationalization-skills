@@ -393,5 +393,31 @@ class ValidatePlan(unittest.TestCase):
         self.assertEqual(validate(a), [])
 
 
+    # Tema 8 della prima prova cieca: formula degli scenari
+    def test_scenario_formula_recomputed(self):
+        a = sample(); sc = a["scenarios"][0]
+        self.assertEqual(sc["formula"], "prodotto")
+        sc["measure"]["value"] = 150000
+        self.bad(a, "non corrisponde alla formula prodotto")
+        a = sample(); a["scenarios"][0].pop("formula")
+        self.bad(a, "formula")
+        a = sample(); a["scenarios"][0]["formula"] = "media"
+        self.bad(a, "formula")
+        a = sample(); sc = a["scenarios"][0]; sc["formula"] = "somma"; sc["measure"]["value"] = 40003.2
+        self.assertEqual(validate(a), [])
+        a = sample(); sc = a["scenarios"][0]; sc["formula"] = "differenza"; sc["assumption_ids"] = ["AS-02", "AS-01"]
+        sc["measure"]["value"] = 39996.8
+        self.assertEqual(validate(a), [])
+
+    def test_conflict_figures_allowed_in_statement(self):
+        a = sample(); d = get(a, "assumptions", "AS-01")
+        d.update(status="CONFLITTO_FONTI", measure=None, source=None, gaps=["scegliere la fonte"],
+                 statement="Il listino indica 3,20 EUR per vasetto, il preventivo 3,50 EUR per vasetto",
+                 sources=[{"ref": "Listino incollato", "date": "2026-10-01", "examined": True},
+                          {"ref": "Preventivo incollato", "date": "2026-11-15", "examined": True}])
+        a["scenarios"][0].update(measure=None, status="MANCANTE", gaps=["ipotesi in conflitto"])
+        self.assertEqual(validate(a), [])
+
+
 if __name__ == "__main__":
     unittest.main()

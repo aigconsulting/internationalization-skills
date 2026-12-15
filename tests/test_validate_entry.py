@@ -350,5 +350,31 @@ class ValidateEntry(unittest.TestCase):
         self.bad(a, "almeno due modalità confrontabili per il mercato")
 
 
+    # Tema 8 della prima prova cieca: durate e titolare del margine
+    def test_duration_without_period(self):
+        a = complete(); e = next(x for x in a["evaluations"] if x["dimension"] == "tempi")
+        e["measure"] = {"value": 6, "unit": "mesi", "period": None}
+        self.assertEqual(validate(a), [])
+        e["measure"] = {"value": 6, "unit": "EUR", "period": None}
+        self.bad(a, "unità e periodo")
+        a = complete(); e = next(x for x in a["evaluations"] if x["dimension"] == "costi")
+        e["measure"] = {"value": 6, "unit": "mesi", "period": None}
+        self.bad(a, "unità e periodo")
+
+    def test_margin_holder(self):
+        a = complete()
+        m = [x for x in a["evaluations"] if x["dimension"] == "margini"]
+        for x in m:
+            x["margin_holder"] = "azienda"
+        a["comparisons"].append({"id": "CF-02", "dimension": "margini", "evaluation_ids": [m[0]["id"], m[1]["id"]], "limits": None})
+        self.assertEqual(validate(a), [])
+        m[1]["margin_holder"] = "partner"
+        self.bad(a, "titolare del margine")
+        m[1]["margin_holder"] = "distributore"
+        self.bad(a, "margin_holder")
+        a = complete(); a["evaluations"][0]["margin_holder"] = "azienda"
+        self.bad(a, "solo per la dimensione margini")
+
+
 if __name__ == "__main__":
     unittest.main()
