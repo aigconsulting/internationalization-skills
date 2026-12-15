@@ -9,7 +9,10 @@ con indicatori omogenei (stesso tipo, natura del dato, unità e periodo); nessun
 di vendite o parere legale.
 Rifiutato solo se è l'INTERO valore del campo: segnaposto testuali (non indicato, n.d., N/A, TBD, da definire, ignoto,
 unknown, -) e, per `context.product`, etichette generiche («prodotto X», «un prodotto»): in questi casi usare null.
-`data_kind` può essere null (natura del dato non nota o ambigua); VERIFICATO richiede `dato_commercio`.
+`data_kind` solo per `kind` dimensione (null se la natura è ignota o ambigua; VERIFICATO richiede `dato_commercio`);
+per dazi, concorrenza e canali `data_kind` è null e VERIFICATO richiede solo fonte esaminata e datata. Aliquote
+(dazi_barriere con valore) con `period` = data di validità AAAA-MM-GG. `product_code` solo codice numerico, con
+`product_code_status` (DICHIARATO, IPOTESI, DA_CONFERMARE).
 """
 import os
 import re
@@ -42,6 +45,8 @@ CADENCE_UNIT = re.compile(
 GENERIC_PRODUCT = re.compile(
     r"^(il |un |lo |una |mio |il mio |un mio )?(prodotto|servizio|bene|articolo)( (x|y|z|a|b|generico|qualsiasi|tipo))?$",
     re.IGNORECASE)
+CODE_RE = re.compile(r"^\d{2}(?:[ .]?\d{2}){0,5}$")
+CODE_STATUSES = {"DICHIARATO", "IPOTESI", "DA_CONFERMARE"}
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 NO_COMPLETE_STATUSES = {"MANCANTE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "DA_CONFERMARE"}
 IN_RE = re.compile(r"^IN-\d{2,}$")
@@ -125,7 +130,7 @@ def _check_comparisons(doc, ctx, inds, errors):
             errors.append(f"{tag}: gli indicatori devono essere uno per ciascun mercato confrontato")
         if any(i.get("kind") != c.get("kind") for i in refs):
             errors.append(f"{tag}: indicatori non omogenei, tipo diverso da kind")
-        if any(i.get("data_kind") is None for i in refs):
+        if c.get("kind") == "dimensione" and any(i.get("data_kind") is None for i in refs):
             errors.append(f"{tag}: indicatori non confrontabili, natura del dato (data_kind) null")
         if len({i.get("data_kind") for i in refs}) > 1:
             errors.append(f"{tag}: indicatori non omogenei, natura del dato diversa (dato_commercio, domanda_stimata, obiettivo_vendita)")
@@ -158,9 +163,15 @@ def validate(doc):
     if not isinstance(ctx, dict):
         errors.append("context: mancante")
         ctx = {}
-    for f in ("product", "product_code"):
-        if not _text_or_null(ctx.get(f)):
-            errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    if not _text_or_null(ctx.get("product")):
+        errors.append("context.product: testo oppure null se non fornito (non un segnaposto)")
+    code, code_st = ctx.get("product_code"), ctx.get("product_code_status")
+    if code is not None and not (isinstance(code, str) and CODE_RE.match(code.strip())):
+        errors.append("context.product_code: solo il codice (cifre, per esempio «2005 99») oppure null; lo stato va in product_code_status e i commenti nei gap")
+    if code is not None and code_st not in CODE_STATUSES:
+        errors.append(f"context.product_code_status: uno tra {sorted(CODE_STATUSES)} quando c'è un codice (la classificazione si verifica con export-compliance-navigator)")
+    if code is None and code_st is not None:
+        errors.append("context.product_code_status: null quando product_code è null")
     if _text(ctx.get("product")) and GENERIC_PRODUCT.match(ctx["product"].strip()):
         errors.append("context.product: etichetta generica («prodotto X», «un prodotto») non è un prodotto: usare null se il prodotto non è noto")
     tm = ctx.get("target_markets")
@@ -216,12 +227,14 @@ def validate(doc):
             errors.append(f"{tag}.kind: uno tra {sorted(KINDS)}")
         if dk is not None and dk not in DATA_KINDS:
             errors.append(f"{tag}.data_kind: uno tra {sorted(DATA_KINDS)} oppure null se la natura del dato non è nota o è ambigua")
+        elif dk is not None and kind in KINDS and kind != "dimensione":
+            errors.append(f"{tag}.data_kind: solo per kind dimensione; per {kind} è null")
         if st not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune, ammessi {ST_LIST}")
         states.append(st)
-        if kind in KINDS and mkt is not None and dk in ("dato_commercio", "domanda_stimata"):
+        if kind in KINDS and mkt is not None and (kind != "dimensione" or dk in ("dato_commercio", "domanda_stimata")):
             pairs.add((mkt, kind))
-        if dk is None and st not in ("MANCANTE", "NON_APPLICABILE"):
+        if kind == "dimensione" and dk is None and st not in ("MANCANTE", "NON_APPLICABILE"):
             nodk.append(did or f"indicators[{n}]")
         if not _text(d.get("statement")) or _placeholder(d.get("statement")):
             errors.append(f"{tag}.statement: richiesta (non un segnaposto)")
@@ -259,7 +272,7 @@ def validate(doc):
                 errors.append(f"{tag}: VERIFICATO richiede fonte esaminata e datata")
             if dk in ("domanda_stimata", "obiettivo_vendita"):
                 errors.append(f"{tag}: una stima di domanda o un obiettivo di vendita non può essere VERIFICATO (usare IPOTESI, DICHIARATO o PROPOSTA)")
-            elif dk is None:
+            elif dk is None and kind == "dimensione":
                 errors.append(f"{tag}: VERIFICATO richiede data_kind dato_commercio (natura del dato nota); con natura ambigua usare DICHIARATO o DA_CONFERMARE")
         if st == "DICHIARATO" and not has_ref:
             errors.append(f"{tag}: DICHIARATO richiede il riferimento alla fonte (source.ref)")
@@ -305,6 +318,8 @@ def validate(doc):
                         errors.append(f"{tag}.measure: valore solo con fonte (anche solo dichiarata)")
                     if st in ("MANCANTE", "NON_APPLICABILE"):
                         errors.append(f"{tag}.measure: valore incompatibile con stato {st}")
+                    if kind == "dazi_barriere" and not _full_date(m.get("period")):
+                        errors.append(f"{tag}.measure.period: per un'aliquota la data di validità AAAA-MM-GG (non testo libero)")
                     if _num(v) and v == 0 and st not in ("VERIFICATO", "DICHIARATO"):
                         errors.append(f"{tag}.measure: zero solo se dichiarato o documentato (VERIFICATO o DICHIARATO), mai per default")
 

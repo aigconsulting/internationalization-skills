@@ -310,7 +310,7 @@ class ValidateMarket(unittest.TestCase):
         for i in ("IN-01", "IN-02"):
             ind(a, i).update(data_kind=None, status="IPOTESI", gaps=["metodo"])
         self.bad(a, "data_kind) null")
-        a = self.complete(); a["indicators"][2]["data_kind"] = None
+        a = self.complete(); a["indicators"][0].update(data_kind=None, status="DICHIARATO", gaps=["natura del dato"])
         self.bad(a, "COMPLETO richiede data_kind noto")
 
     def test_complete_needs_market_data_not_only_sales_target(self):
@@ -355,7 +355,7 @@ class ValidateMarket(unittest.TestCase):
         self.assertEqual(validate(a), [])
 
     def test_pasted_document_without_date_is_declared_examined(self):
-        a = sample(); d = ind(a, "IN-03")
+        a = sample(); d = ind(a, "IN-04")
         d.update(status="DICHIARATO", measure={"value": 120000, "unit": "unità/anno", "period": "2025"}, declared_value=None,
                  source={"ref": "Report incollato dall'utente, consultato il 2026-12-10", "date": None, "examined": True},
                  gaps=["data del documento"])
@@ -391,9 +391,9 @@ class ValidateMarket(unittest.TestCase):
         a["indicators"] = []
         for i, k in enumerate(("dimensione", "dazi_barriere", "concorrenza", "canali"), start=1):
             a["indicators"].append({
-                "id": f"IN-{i:02d}", "market": A, "kind": k, "data_kind": "dato_commercio",
+                "id": f"IN-{i:02d}", "market": A, "kind": k, "data_kind": "dato_commercio" if k == "dimensione" else None,
                 "statement": f"Indicatore {k} (dato sintetico)",
-                "measure": {"value": 10 * i, "unit": "unità demo", "period": "2025"},
+                "measure": {"value": 10 * i, "unit": "unità demo", "period": "2026-01-01" if k == "dazi_barriere" else "2025"},
                 "status": "VERIFICATO", "source": dict(src), "gaps": [], "proposed_actions": []})
         a["pending_decisions"] = []
         return a
@@ -418,6 +418,41 @@ class ValidateMarket(unittest.TestCase):
     def test_complete_needs_every_market(self):
         a = self.complete(); a["context"]["target_markets"] = [A, B]
         self.bad(a, "mancano")
+
+    # Tema 7 della prima prova cieca: data_kind solo per le dimensioni, aliquote datate, codice
+    def test_data_kind_only_for_dimension(self):
+        a = sample(); ind(a, "IN-03")["data_kind"] = "dato_commercio"
+        self.bad(a, "solo per kind dimensione")
+        a = sample(); d = ind(a, "IN-04")
+        d.update(status="VERIFICATO", statement="Quota della grande distribuzione nel canale (dato sintetico)",
+                 measure={"value": 60, "unit": "% vendite", "period": "2025"}, gaps=[],
+                 source={"ref": "Studio di settore incollato", "date": "2026-01-10", "examined": True})
+        self.assertEqual(validate(a), [])
+
+    def test_complete_coverage_without_data_kind_outside_dimension(self):
+        a = self.complete()
+        self.assertTrue(all(i["data_kind"] is None for i in a["indicators"][1:]))
+        self.assertEqual(validate(a), [])
+
+    def test_rate_period_is_validity_date(self):
+        a = self.complete(); a["indicators"][1]["measure"]["period"] = "2026"
+        self.bad(a, "data di validità AAAA-MM-GG")
+        a["indicators"][1]["measure"]["period"] = "in vigore quest'anno"
+        self.bad(a, "data di validità AAAA-MM-GG")
+
+    def test_product_code_only_code_with_status(self):
+        a = sample(); a["context"].update(product_code="2005 99", product_code_status="DICHIARATO")
+        self.assertEqual(validate(a), [])
+        a["context"]["product_code"] = "2005.99.80"
+        self.assertEqual(validate(a), [])
+        a = sample(); a["context"].update(product_code="2005 99 (da verificare)", product_code_status="DICHIARATO")
+        self.bad(a, "solo il codice")
+        a = sample(); a["context"].update(product_code="2005 99", product_code_status=None)
+        self.bad(a, "product_code_status")
+        a = sample(); a["context"].update(product_code="2005 99", product_code_status="VERIFICATO")
+        self.bad(a, "product_code_status")
+        a = sample(); a["context"]["product_code_status"] = "IPOTESI"
+        self.bad(a, "null quando product_code è null")
 
     def test_ids_duplicate_and_format(self):
         a = sample(); a["indicators"][1]["id"] = "IN-01"
