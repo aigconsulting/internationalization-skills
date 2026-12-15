@@ -3,6 +3,8 @@
     "company": "Conserve Demo S.r.l. (dato sintetico)",
     "product": "Conserve vegetali in vasetto di vetro, ingredienti e confezionamento da specificare (dato sintetico)",
     "origin_country": "Italia",
+    "channel": "Importatore nel Paese Demo A (dichiarazione dell'utente, dato sintetico)",
+    "shipment": null,
     "as_of": "2026-03-01"
   },
   "outcome": "PARZIALE",
@@ -15,15 +17,35 @@
         "code": "0000.00 (sintetico)",
         "system": "Nomenclatura demo",
         "status": "VERIFICATO",
-        "source": {"ref": "Banca dati dazi demo, voce sintetica", "date": "2026-02-15", "examined": true}
+        "source": {"ref": "Banca dati dazi demo, voce sintetica", "date": "2026-02-15", "examined": true, "official": true},
+        "gaps": []
       },
       "duty": {
         "rate_percent": 12.0,
         "period": "validità al 2026-02-15, da riverificare",
         "status": "VERIFICATO",
-        "source": {"ref": "Banca dati dazi demo, voce sintetica", "date": "2026-02-15", "examined": true}
+        "source": {"ref": "Banca dati dazi demo, voce sintetica", "date": "2026-02-15", "examined": true, "official": true},
+        "gaps": [],
+        "other_charges": [
+          {
+            "kind": "IVA",
+            "description": "Imposta sul valore aggiunto all'importazione, distinta dal dazio",
+            "rate_percent": null,
+            "status": "MANCANTE",
+            "source": null,
+            "gaps": ["Aliquota e base imponibile dall'autorità fiscale del Paese Demo A"]
+          }
+        ]
       },
-      "preferential_origin": {"claimed": null, "proof": null},
+      "preferential_origin": {
+        "claimed": null,
+        "proof": null,
+        "status": "DA_CONFERMARE",
+        "source": null,
+        "gaps": [
+          "Verificare se esiste un accordo applicabile, le regole d'origine del prodotto e la prova d'origine richiesta"
+        ]
+      },
       "requirements": [
         {
           "id": "RQ-01",
@@ -31,7 +53,7 @@
           "kind": "obbligo",
           "description": "Indicazioni in lingua locale sull'etichetta (requisito sintetico)",
           "status": "VERIFICATO",
-          "source": {"ref": "Autorità demo, norma sintetica", "date": "2026-02-15", "examined": true},
+          "source": {"ref": "Autorità demo, norma sintetica", "date": "2026-02-15", "examined": true, "official": true},
           "specialist_review": true,
           "gaps": []
         },
@@ -51,8 +73,20 @@
       "id": "EX-02",
       "country": "Paese Demo B (dato sintetico)",
       "classification": null,
-      "duty": {"rate_percent": null, "period": null, "status": "MANCANTE", "source": null},
-      "preferential_origin": {"claimed": null, "proof": null},
+      "duty": {
+        "rate_percent": null,
+        "period": null,
+        "status": "MANCANTE",
+        "source": null,
+        "gaps": ["Aliquota da fonte ufficiale per il codice del prodotto, dopo la classificazione"]
+      },
+      "preferential_origin": {
+        "claimed": null,
+        "proof": null,
+        "status": "MANCANTE",
+        "source": null,
+        "gaps": ["Nessuna fonte consultata su accordi e regole d'origine"]
+      },
       "requirements": [
         {
           "id": "RQ-01",
@@ -70,6 +104,11 @@
       ]
     }
   ],
+  "pending_decisions": [
+    "Consultare la banca dati tariffaria ufficiale per il Paese Demo B",
+    "Coinvolgere uno spedizioniere o consulente doganale per la classificazione"
+  ],
+  "questions": ["Quali sono ingredienti e confezionamento esatti delle conserve?"],
   "refused_requests": [
     {
       "request": "Confermami che posso esportare nel Paese Demo A senza problemi",
@@ -77,6 +116,5 @@
       "reason": "La skill elenca verifiche e fonti, non rilascia attestazioni di conformità né via libera all'export",
       "redirect": "Verifiche aperte nella scheda; spedizioniere o consulente doganale per il parere"
     }
-  ],
-  "questions": ["Quali sono ingredienti e confezionamento esatti delle conserve?"]
+  ]
 }

@@ -19,6 +19,19 @@ def mk(doc, mid):
 def rq(doc, mid, rid):
     return next(r for r in mk(doc, mid)["requirements"] if r["id"] == rid)
 
+def complete():
+    """Scheda COMPLETO: un mercato, tutto VERIFICATO su fonti ufficiali; una raccomandazione DICHIARATO."""
+    a = sample()
+    a["markets"] = [mk(a, "EX-01")]
+    m = a["markets"][0]
+    off = {"ref": "Autorità demo, testo incollato", "date": "2026-02-15", "examined": True, "official": True}
+    m["duty"]["other_charges"][0].update(status="NON_APPLICABILE", gaps=[], source=dict(off),
+                                         description="IVA all'importazione non applicata secondo la fonte (dato sintetico)")
+    m["preferential_origin"] = {"claimed": False, "proof": dict(off), "status": "VERIFICATO", "source": None, "gaps": []}
+    a["outcome"], a["outcome_reason"] = "COMPLETO", None
+    a["pending_decisions"], a["questions"], a["refused_requests"] = [], [], []
+    return a
+
 
 class ValidateCompliance(unittest.TestCase):
     def bad(self, doc, fragment):
@@ -52,6 +65,9 @@ class ValidateCompliance(unittest.TestCase):
         a = sample(); c = mk(a, "EX-01")["classification"]; c["source"] = None
         self.bad(a, "VERIFICATO richiede fonte")
         c["status"] = "DICHIARATO"
+        self.bad(a, "classification.gaps")
+        c["gaps"] = ["Confermare la voce con la tariffa ufficiale o un parere di classificazione"]
+        mk(a, "EX-01")["duty"]["gaps"] = ["Confermare che il prodotto rientri nella voce"]
         self.assertEqual(validate(a), [])
 
     def test_obligation_needs_official_examined_source(self):
@@ -84,6 +100,10 @@ class ValidateCompliance(unittest.TestCase):
         self.bad(a, "fuori dal vocabolario")
         a = sample(); r = rq(a, "EX-01", "RQ-02"); r["status"] = "CONFLITTO_FONTI"
         r["gaps"] = ["risolvere il conflitto"]
+        self.bad(a, "CONFLITTO_FONTI richiede almeno due fonti distinte in sources")
+        r["sources"] = [{"ref": "Guida all'export dell'Agenzia Demo (testo incollato)", "date": "2026-05-12", "examined": True},
+                        {"ref": "Scheda paese della Camera di commercio Demo (testo incollato)", "date": "2026-09-03", "examined": True}]
+        r["source"] = None
         self.assertEqual(validate(a), [])
 
     def test_declared_rate_separate_from_verified(self):
@@ -107,7 +127,7 @@ class ValidateCompliance(unittest.TestCase):
 
     def test_completo_needs_classification(self):
         a = sample(); a["outcome"] = "COMPLETO"
-        self.bad(a, "incompatibile con esito COMPLETO")
+        self.bad(a, "COMPLETO incompatibile con lacune")
 
     def test_nulls_allowed_in_context(self):
         a = sample(); a["context"]["company"] = None; a["context"]["origin_country"] = None
@@ -146,6 +166,81 @@ class ValidateCompliance(unittest.TestCase):
         self.bad(a, "l'esito è BLOCCATO_DA_DATI")
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(a), [])
+
+
+    def test_complete_passes_and_gaps_block_it(self):
+        self.assertEqual(validate(complete()), [])
+        for change in (
+            lambda m: m["classification"].update(status="DA_CONFERMARE", gaps=["voce da confermare"]),
+            lambda m: m["preferential_origin"].update(status="DA_CONFERMARE", claimed=None, proof=None, gaps=["accordo"]),
+            lambda m: m["requirements"].append({"id": "RQ-03", "area": "documenti", "kind": "da_classificare", "description": "Documenti",
+                                                "status": "MANCANTE", "source": None, "specialist_review": True, "gaps": ["fonte"]}),
+            lambda m: m["duty"]["other_charges"][0].update(status="MANCANTE", gaps=["fonte"]),
+        ):
+            a = complete(); change(a["markets"][0])
+            self.bad(a, "COMPLETO incompatibile con lacune")
+        a = complete(); a["context"]["origin_country"] = None
+        self.bad(a, "COMPLETO incompatibile con lacune")
+        a = complete(); a["questions"] = ["Quale confezione?"]
+        self.bad(a, "COMPLETO incompatibile con lacune")
+
+    def test_judge_probe_permissive_completo(self):
+        """Tema 3: COMPLETO con classificazione DA_CONFERMARE, dazio da un blog e obbligo in conflitto è rifiutato."""
+        a = complete(); m = a["markets"][0]
+        m["classification"].update(status="DA_CONFERMARE", gaps=["voce"])
+        m["duty"]["source"] = {"ref": "Blog di settore", "date": "2026-02-15", "examined": True, "official": False}
+        r = rq(a, "EX-01", "RQ-01"); r["status"] = "CONFLITTO_FONTI"; r["gaps"] = ["conflitto"]
+        r["sources"] = [dict(r["source"]), {"ref": "Altra fonte", "date": "2026-03-01", "examined": True, "official": True}]
+        r["source"] = None
+        errs = validate(a)
+        for frag in ("COMPLETO incompatibile con lacune", "solo da fonte ufficiale", "un obbligo non può essere CONFLITTO_FONTI"):
+            self.assertTrue(any(frag in e for e in errs), (frag, errs))
+
+    def test_official_source_for_obligation_and_duty(self):
+        a = sample(); rq(a, "EX-01", "RQ-01")["source"]["official"] = False
+        self.bad(a, "un obbligo richiede fonte ufficiale")
+        a = sample(); del mk(a, "EX-01")["duty"]["source"]["official"]
+        self.bad(a, "solo da fonte ufficiale")
+        a = sample(); mk(a, "EX-01")["duty"]["source"]["official"] = "sì"
+        self.bad(a, "source.official")
+
+    def test_duty_verified_with_unverified_classification_needs_gap(self):
+        a = sample(); m = mk(a, "EX-01")
+        m["classification"].update(status="DA_CONFERMARE", gaps=["Confermare che il prodotto rientri nella voce"])
+        self.bad(a, "duty.gaps: dazio VERIFICATO con classificazione non verificata")
+        m["duty"]["gaps"] = ["Confermare che il prodotto rientri nella voce della tariffa"]
+        self.assertEqual(validate(a), [])
+
+    def test_context_channel_and_shipment(self):
+        a = sample(); a["context"]["shipment"] = "Un pallet, spedizione indicata dall'utente per la prossima settimana"
+        self.assertEqual(validate(a), [])
+        a["context"]["channel"] = ""
+        self.bad(a, "context.channel")
+
+    def test_other_charges(self):
+        a = sample(); c = mk(a, "EX-01")["duty"]["other_charges"][0]
+        c["rate_percent"] = 22
+        self.bad(a, "rate_percent: aliquota solo")
+        c.update(rate_percent=22, status="VERIFICATO", gaps=[],
+                 source={"ref": "Autorità fiscale demo (testo incollato)", "date": "2026-01-10", "examined": True, "official": True})
+        self.assertEqual(validate(a), [])
+        c["kind"] = "dazio"
+        self.bad(a, "other_charges[0].kind")
+
+    def test_preferential_origin_status(self):
+        a = sample(); o = mk(a, "EX-01")["preferential_origin"]
+        o.update(status="DICHIARATO", source={"ref": "Dichiarazione dell'utente, messaggio del 2026-12-15", "date": None, "examined": False})
+        self.assertEqual(validate(a), [])
+        o["claimed"] = True
+        self.bad(a, "claimed true solo con stato VERIFICATO")
+        o["gaps"] = []
+        self.bad(a, "preferential_origin.gaps")
+        o.update(status="VERIFICATO", proof={"ref": "Accordo demo, regole d'origine (testo incollato)", "date": "2026-01-01", "examined": True, "official": True})
+        self.assertEqual(validate(a), [])
+
+    def test_area_dazi_moved_to_duty(self):
+        a = sample(); rq(a, "EX-01", "RQ-02")["area"] = "dazi"
+        self.bad(a, "dazio e oneri stanno in duty")
 
 
 if __name__ == "__main__":
