@@ -38,6 +38,8 @@ EVAL_STATUSES = STATUSES - {"PROPOSTA"}
 DELEGATES = {"export-compliance-navigator"}
 OP_RE, EV_RE, PA_RE = re.compile(r"^OP-\d{2,}$"), re.compile(r"^EV-\d{2,}$"), re.compile(r"^PA-\d{2,}$")
 CT_RE, CF_RE = re.compile(r"^CT-\d{2,}$"), re.compile(r"^CF-\d{2,}$")
+NOT_COMPLIANCE_RE = re.compile(r"fiscal|tributar|societari|stabile organizzazione|prezzi di trasferimento|transfer pricing",
+                               re.IGNORECASE)
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 
 
@@ -110,6 +112,8 @@ def validate(doc):
             deleg_ids.add(d.get("id"))
             if dim != "vincoli":
                 errors.append(f"{tag}.delegated_to: il rinvio a export-compliance-navigator vale solo per la dimensione vincoli")
+            if NOT_COMPLIANCE_RE.search(d.get("statement") or ""):
+                errors.append(f"{tag}.delegated_to: export-compliance-navigator copre requisiti regolatori, doganali, sanitari e di etichettatura, non quelli fiscali o societari (gap «consulente fiscale o legale», senza delegated_to)")
         ev_info[d.get("id")] = d
 
     for n, d in enumerate(partners):

@@ -322,6 +322,7 @@ class ValidatePlan(unittest.TestCase):
                          measure=None, source=None, gaps=["documento citato ma non fornito"])
         for sec in ("costs", "kpis", "priorities", "activities"):
             a[sec] = []
+        a["prerequisites"] = [d for d in a["prerequisites"] if d["status"] != "NON_APPLICABILE"]
         a["outcome"] = "BLOCCATO_DA_FONTI"
         self.assertEqual(validate(a), [])
         for sec in ("objectives", "assumptions", "scenarios", "criteria", "prerequisites"):
@@ -368,6 +369,28 @@ class ValidatePlan(unittest.TestCase):
         a = complete(); a["context"]["target_markets"] = [A, B]
         self.bad(a, "almeno un'attività per il mercato")
         self.bad(a, "priorità DECISIONE_APPROVATA per ogni mercato")
+
+
+    # Tema 2 della prima prova cieca: NON_APPLICABILE motivato
+    def test_not_applicable_prerequisite_for_service(self):
+        a = sample(); d = get(a, "prerequisites", "PR-03")
+        self.assertEqual(d["status"], "NON_APPLICABILE")
+        d["measure"] = {"value": 1, "unit": "magazzini/anno", "period": None}
+        self.bad(a, "NON_APPLICABILE")
+        a = sample(); get(a, "prerequisites", "PR-03")["statement"] = ""
+        self.bad(a, "PR-03")
+
+    def test_not_applicable_counts_as_result(self):
+        a = sample()
+        for sec in ("objectives", "assumptions", "scenarios", "criteria"):
+            for d in a[sec]:
+                d.update(status="MANCANTE", measure=None, source=None, gaps=["dato non fornito"])
+        for sec in ("costs", "kpis", "priorities", "activities"):
+            a[sec] = []
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        a["outcome"] = "PARZIALE"
+        self.assertEqual(validate(a), [])
 
 
 if __name__ == "__main__":

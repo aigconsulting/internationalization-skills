@@ -454,6 +454,29 @@ class ValidateMarket(unittest.TestCase):
         a = sample(); a["context"]["product_code_status"] = "IPOTESI"
         self.bad(a, "null quando product_code è null")
 
+    # Tema 2 della prima prova cieca: indicatori non pertinenti (servizio digitale)
+    def test_not_applicable_indicator_counts(self):
+        a = sample(); d = ind(a, "IN-04")
+        d.update(status="NON_APPLICABILE", gaps=[], statement="Servizio online: nessun canale fisico di distribuzione")
+        self.assertEqual(validate(a), [])
+        d["data_kind"] = "dato_commercio"
+        self.bad(a, "null per un indicatore NON_APPLICABILE")
+        # soli NON_APPLICABILE e MANCANTE: NON_APPLICABILE motivato è un risultato, quindi PARZIALE
+        a = sample(); a["comparisons"] = []
+        for i in a["indicators"]:
+            i.update(status="MANCANTE", measure=None, source=None, data_kind=None, gaps=["dato non raccolto"])
+            i.pop("declared_value", None)
+        ind(a, "IN-04").update(status="NON_APPLICABILE", gaps=[], statement="Servizio online: nessun canale fisico")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        a["outcome"] = "PARZIALE"
+        self.assertEqual(validate(a), [])
+
+    def test_not_applicable_covers_kind_for_complete(self):
+        a = self.complete(); a["indicators"][3].update(status="NON_APPLICABILE", measure=None, source=None,
+                                                       statement="Servizio online: nessun canale fisico")
+        self.assertEqual(validate(a), [])
+
     def test_ids_duplicate_and_format(self):
         a = sample(); a["indicators"][1]["id"] = "IN-01"
         self.bad(a, "id duplicato")

@@ -302,6 +302,22 @@ class ValidateEntry(unittest.TestCase):
         get(a, "options", "OP-03").update(status="NON_APPLICABILE", statement="Vendita online non pertinente: l'utente vende solo a catene", gaps=[])
         self.assertEqual(validate(a), [])
 
+    # Tema 2 della prima prova cieca: rinvio a compliance solo per requisiti regolatori, opzione NON_APPLICABILE
+    def test_compliance_delegation_not_for_tax_or_corporate(self):
+        a = sample(); get(a, "evaluations", "EV-05")["statement"] = "Vincoli fiscali e stabile organizzazione nel Paese Demo A"
+        self.bad(a, "non quelli fiscali o societari")
+        a = sample(); d = get(a, "evaluations", "EV-05")
+        d.update(statement="Vincoli fiscali per la vendita online nel Paese Demo A", delegated_to=None, status="DA_CONFERMARE",
+                 gaps=["Verificare con il consulente fiscale o legale"])
+        self.assertEqual(validate(a), [])
+
+    def test_not_applicable_option_source_null_or_motivating(self):
+        for src in (None, copy.deepcopy(CHAT)):
+            a = sample()
+            get(a, "options", "OP-03").update(status="NON_APPLICABILE", source=src, gaps=[],
+                                              statement="Vendita online non pertinente: servizio erogato solo in presenza")
+            self.assertEqual(validate(a), [], src)
+
     def test_complete_rules(self):
         a = complete(); a["options"] = a["options"][:1]
         self.bad(a, "almeno due modalità")

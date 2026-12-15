@@ -168,6 +168,14 @@
       "status": "DA_CONFERMARE",
       "source": null,
       "gaps": ["Verifica dei cataloghi funding"]
+    },
+    {
+      "id": "PR-03",
+      "statement": "Deposito nel Paese Demo B: non applicabile, l'utente dichiara spedizioni dirette dal magazzino in Italia senza stoccaggio all'estero (dato sintetico)",
+      "delegated_to": null,
+      "status": "NON_APPLICABILE",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-11", "date": null, "examined": false},
+      "gaps": []
     }
   ],
   "pending_decisions": [

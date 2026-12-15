@@ -232,7 +232,10 @@ def validate(doc):
         if st not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune, ammessi {ST_LIST}")
         states.append(st)
-        if kind in KINDS and mkt is not None and (kind != "dimensione" or dk in ("dato_commercio", "domanda_stimata")):
+        if st == "NON_APPLICABILE" and dk is not None:
+            errors.append(f"{tag}.data_kind: null per un indicatore NON_APPLICABILE (nessun dato, solo la motivazione in statement)")
+        if kind in KINDS and mkt is not None and (kind != "dimensione" or dk in ("dato_commercio", "domanda_stimata")
+                                                  or st == "NON_APPLICABILE"):
             pairs.add((mkt, kind))
         if kind == "dimensione" and dk is None and st not in ("MANCANTE", "NON_APPLICABILE"):
             nodk.append(did or f"indicators[{n}]")
