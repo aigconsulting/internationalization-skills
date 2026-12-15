@@ -12,7 +12,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -69,7 +69,8 @@ def validate(doc):
     errors = []
     if not isinstance(doc, dict):
         return ["radice: deve essere un oggetto"]
-    _walk(doc, "$", errors)
+    _walk(_scannable(doc), "$", errors)
+    n_refused = _check_common_sections(doc, errors)
 
     ctx = doc.get("context")
     if not isinstance(ctx, dict):
@@ -98,7 +99,9 @@ def validate(doc):
 
     dims = doc.get("dimensions")
     if dims in (None, []) and outcome == "BLOCCATO_DA_DATI":
-        return errors  # perimetro non noto: nessuna dimensione da valutare
+        if scope_known and not n_refused:
+            errors.append("dimensions: con perimetro noto si elencano le dimensioni (MANCANTE con gap se non ci sono dati); vuoto solo con perimetro ignoto o nella scheda minima di un rifiuto (refused_requests)")
+        return errors  # perimetro non noto o scheda minima di un rifiuto: nessuna dimensione da valutare
     if not isinstance(dims, list) or not dims:
         errors.append("dimensions: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors

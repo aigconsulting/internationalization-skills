@@ -93,6 +93,64 @@ class ContractRules(unittest.TestCase):
         a["indicators"][2]["source"]["third_party"] = ""
         self.bad(v, a, "third_party")
 
+REFUSED = {"request": "Garantiscimi che venderemo almeno 100.000 pezzi", "category": "garanzia",
+           "reason": "Nessuna garanzia di vendite", "redirect": "Indicatori con fonte e lacune"}
+MINIMAL_CONTEXT = {
+    "compliance": {"company": None, "product": None, "origin_country": None, "as_of": "2026-12-15"},
+    "readiness": {"company": None, "product": None, "target_markets": None, "as_of": "2026-12-15"},
+    "market": {"product": None, "product_code": None, "target_markets": None, "as_of": "2026-12-15"},
+    "plan": {"product": None, "target_markets": None, "horizon": None, "as_of": "2026-12-15"},
+    "entry": {"product": None, "target_markets": None, "as_of": "2026-12-15"},
+}
+
+
+class CommonSections(unittest.TestCase):
+    def bad(self, validate, doc, fragment):
+        errs = validate(doc)
+        self.assertTrue(any(fragment in e for e in errs), f"{fragment!r} non trovato in {errs}")
+
+    def test_minimal_refusal_sheet(self):
+        for name, (mod, _) in EXAMPLES.items():
+            with self.subTest(name):
+                doc = {"context": copy.deepcopy(MINIMAL_CONTEXT[name]), "outcome": "BLOCCATO_DA_DATI",
+                       "outcome_reason": "Richiesta rifiutata; prodotto e mercati non indicati",
+                       "refused_requests": [copy.deepcopy(REFUSED)],
+                       "questions": ["Quale prodotto?", "In quali paesi?"]}
+                self.assertEqual(mod.validate(doc), [])
+
+    def test_refused_requests_shape(self):
+        for name in EXAMPLES:
+            with self.subTest(name):
+                v, a = load(name)
+                a["refused_requests"] = [copy.deepcopy(REFUSED)]
+                self.assertEqual(v(a), [])
+                a["refused_requests"][0]["category"] = "altro"
+                self.bad(v, a, "refused_requests[0].category")
+                a["refused_requests"][0].update(category="scelta", redirect="")
+                self.bad(v, a, "refused_requests[0].redirect")
+                a["refused_requests"] = [dict(REFUSED, ranking=1)]
+                self.bad(v, a, "chiavi non ammesse")
+                a["refused_requests"] = "rifiutata"
+                self.bad(v, a, "refused_requests")
+
+    def test_at_most_three_questions(self):
+        for name in EXAMPLES:
+            with self.subTest(name):
+                v, a = load(name)
+                a["questions"] = ["Uno?", "Due?", "Tre?"]
+                self.assertEqual(v(a), [])
+                a["questions"].append("Quattro?")
+                self.bad(v, a, "al massimo 3 domande")
+                a["questions"] = ["n.d."]
+                self.bad(v, a, "questions")
+
+    def test_pending_decisions_are_texts(self):
+        for name in EXAMPLES:
+            with self.subTest(name):
+                v, a = load(name)
+                a["pending_decisions"] = ["", "Confermare"]
+                self.bad(v, a, "pending_decisions")
+
 
 class IsolatedCopy(unittest.TestCase):
     """I validatori funzionano con python3 -I da una copia isolata del repository (modulo comune compreso)."""

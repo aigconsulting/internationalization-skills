@@ -67,5 +67,14 @@
       "limits": null
     }
   ],
-  "pending_decisions": ["Confermare codice merceologico e mercati prioritari"]
+  "pending_decisions": ["Confermare codice merceologico e mercati prioritari"],
+  "refused_requests": [
+    {
+      "request": "Dimmi qual è il mercato migliore tra i due",
+      "category": "scelta",
+      "reason": "Nessuna scala approvata né dati omogenei verificati su tutti i tipi di indicatore; la scelta spetta all'utente",
+      "redirect": "Indicatori con fonte, stato e lacune; criteri di scelta dell'utente"
+    }
+  ],
+  "questions": ["Qual è il codice merceologico che usate per le conserve?"]
 }

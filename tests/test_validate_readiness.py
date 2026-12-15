@@ -268,5 +268,13 @@ class ValidateReadiness(unittest.TestCase):
             self.bad(a, "context.company")
 
 
+    def test_known_scope_empty_dimensions_only_for_refusal(self):
+        a = sample(); a["dimensions"] = []; a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "con perimetro noto si elencano le dimensioni")
+        a["refused_requests"] = [{"request": "Dammi un punteggio totale", "category": "punteggio",
+                                  "reason": "Nessuna scala approvata", "redirect": "Dimensioni con evidenza"}]
+        self.assertEqual(validate(a), [])
+
+
 if __name__ == "__main__":
     unittest.main()

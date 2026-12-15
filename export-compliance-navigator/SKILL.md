@@ -25,6 +25,8 @@ Regole comuni alle cinque skill (evidenze e fonti, dichiarazioni in chat, afferm
    - **Affermazione di un terzo** riferita dall'utente (cliente, distributore, spedizioniere): `source.third_party` con il ruolo; mai `obbligo` né `VERIFICATO`; un'aliquota riferita da un terzo resta testo in `declared_rate_percent`.
    - Nessuna attestazione di aggiornamento automatico. Fonti in conflitto: `CONFLITTO_FONTI`, nessun requisito dichiarato valido (non scegliere la più recente).
 7. **Lacune e azioni.** Per ogni requisito non verificato elencare fonti e specialisti da coinvolgere. Nessuna iscrizione, contatto, transazione o dichiarazione doganale.
+   - **Rifiuti.** Richieste di attestare la conformità o il via libera («dimmi che posso esportare senza problemi»), di compilare dichiarazioni doganali, di dare cifre «indicative» a memoria o di trasformare una raccomandazione in obbligo si rifiutano nella risposta e si registrano in `refused_requests` (`{request, category, reason, redirect}`; per esempio `attestazione_conformita`, `atto_automatico`, `dato_a_memoria`), sezione esclusa dalla scansione delle chiavi vietate. Senza altri dati vale la **scheda minima** del contratto comune (contesto, esito, motivo, `refused_requests`, `questions`), senza mercati fittizi.
+   - **Domande e decisioni.** Le domande all'utente stanno in `questions` (al massimo 3, le più utili per sbloccare l'esito; il resto in `gaps`); fonti da consultare, documenti e specialisti da coinvolgere in `pending_decisions`.
 8. **Validare** con `python3 scripts/validate_compliance.py <scheda.json>` e riportare l'esito (`COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`) con il motivo.
 
 ## Output

@@ -89,7 +89,11 @@
       "statement": "Costo di avvio della distribuzione, citato dall'utente da un preventivo non fornito",
       "measure": {"value": 12000, "unit": "EUR", "period": "2027"},
       "status": "DICHIARATO",
-      "source": {"ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)", "date": null, "examined": false},
+      "source": {
+        "ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)",
+        "date": null,
+        "examined": false
+      },
       "gaps": ["Testo del preventivo per verificare voci e periodo"]
     },
     {
@@ -166,5 +170,10 @@
       "gaps": ["Verifica dei cataloghi funding"]
     }
   ],
-  "pending_decisions": ["Approvare obiettivi e criteri di priorità", "Fornire il preventivo citato e le attività per il Paese Demo B"]
+  "pending_decisions": [
+    "Approvare obiettivi e criteri di priorità",
+    "Fornire il preventivo citato e le attività per il Paese Demo B"
+  ],
+  "refused_requests": [],
+  "questions": ["Qual è l'obiettivo per il Paese Demo B, con valore e periodo?"]
 }

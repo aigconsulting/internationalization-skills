@@ -397,3 +397,68 @@ def run(argv, name, validate):
         print("ERRORE:", e)
     print("PASS" if not errors else f"FAIL: {len(errors)} errori")
     return 1 if errors else 0
+
+
+# Campi comuni a tutte le schede (references/export-contract.md, «Campi comuni a tutte le schede»).
+REFUSED_KEY = "refused_requests"
+REFUSAL_CATEGORIES = (
+    "parere_di_merito", "scelta", "garanzia", "punteggio", "previsione", "dato_a_memoria",
+    "attestazione_conformita", "atto_automatico",
+)
+MAX_QUESTIONS = 3
+
+
+def _scannable(doc):
+    """La scheda senza refused_requests: le parole dell'utente non si scandiscono per chiavi vietate."""
+    return {k: v for k, v in doc.items() if k != REFUSED_KEY} if isinstance(doc, dict) else doc
+
+
+def _check_refused(doc, errors):
+    """refused_requests[]: {request, category, reason, redirect}. Restituisce il numero di voci valide."""
+    rr = doc.get(REFUSED_KEY)
+    if rr is None:
+        return 0
+    if not isinstance(rr, list):
+        errors.append(f"{REFUSED_KEY}: elenco (anche vuoto) di richieste rifiutate")
+        return 0
+    n = 0
+    for i, r in enumerate(rr):
+        tag = f"{REFUSED_KEY}[{i}]"
+        if not isinstance(r, dict):
+            errors.append(f"{tag}: oggetto con request, category, reason, redirect")
+            continue
+        extra = set(r) - {"request", "category", "reason", "redirect"}
+        if extra:
+            errors.append(f"{tag}: chiavi non ammesse {sorted(extra)} (solo request, category, reason, redirect)")
+        for f in ("request", "reason", "redirect"):
+            if not _real_text(r.get(f)):
+                errors.append(f"{tag}.{f}: testo richiesto (richiesta dell'utente, motivo del rifiuto, a chi o a che cosa si rinvia)")
+        if r.get("category") not in REFUSAL_CATEGORIES:
+            errors.append(f"{tag}.category: una tra {', '.join(REFUSAL_CATEGORIES)}")
+        else:
+            n += 1
+    return n
+
+
+def _check_questions(doc, errors):
+    q = doc.get("questions")
+    if q is None:
+        return
+    if not isinstance(q, list) or not all(_real_text(x) for x in q):
+        errors.append("questions: elenco di domande all'utente (testo), anche vuoto")
+    elif len(q) > MAX_QUESTIONS:
+        errors.append(f"questions: al massimo {MAX_QUESTIONS} domande per risposta (ne hai {len(q)}): tenere le più utili, il resto in gaps o pending_decisions")
+
+
+def _check_pending(doc, errors):
+    pend = doc.get("pending_decisions")
+    if pend is not None and not (isinstance(pend, list) and all(_real_text(x) for x in pend)):
+        errors.append("pending_decisions: elenco di testi")
+
+
+def _check_common_sections(doc, errors):
+    """refused_requests, questions e pending_decisions. Restituisce il numero di richieste rifiutate valide."""
+    n = _check_refused(doc, errors)
+    _check_questions(doc, errors)
+    _check_pending(doc, errors)
+    return n

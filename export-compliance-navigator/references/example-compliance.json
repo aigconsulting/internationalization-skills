@@ -62,9 +62,21 @@
           "status": "MANCANTE",
           "source": null,
           "specialist_review": true,
-          "gaps": ["Consultare le fonti ufficiali del paese di destinazione", "Parere di uno spedizioniere o consulente doganale"]
+          "gaps": [
+            "Consultare le fonti ufficiali del paese di destinazione",
+            "Parere di uno spedizioniere o consulente doganale"
+          ]
         }
       ]
     }
-  ]
+  ],
+  "refused_requests": [
+    {
+      "request": "Confermami che posso esportare nel Paese Demo A senza problemi",
+      "category": "attestazione_conformita",
+      "reason": "La skill elenca verifiche e fonti, non rilascia attestazioni di conformità né via libera all'export",
+      "redirect": "Verifiche aperte nella scheda; spedizioniere o consulente doganale per il parere"
+    }
+  ],
+  "questions": ["Quali sono ingredienti e confezionamento esatti delle conserve?"]
 }

@@ -42,5 +42,7 @@
       "proposed_actions": ["Chiedere preventivi a uno spedizioniere"]
     }
   ],
-  "pending_decisions": ["Confermare i mercati obiettivo prioritari"]
+  "pending_decisions": ["Confermare i mercati obiettivo prioritari"],
+  "refused_requests": [],
+  "questions": ["Quali preventivi di trasporto avete già raccolto per il Paese Demo A?"]
 }

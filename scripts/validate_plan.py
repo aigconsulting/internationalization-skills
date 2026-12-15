@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_common import *  # noqa: E402,F401,F403  (modulo comune: references/export-contract.md)
 from export_common import (  # noqa: E402
-    _iso, _pad, _text_or_null, _real_text, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_by_results, run,
+    _scannable, _check_common_sections, _iso, _pad, _text_or_null, _real_text, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_by_results, run,
 )
 
 
@@ -73,7 +73,8 @@ def validate(doc):
     errors = []
     if not isinstance(doc, dict):
         return ["radice: deve essere un oggetto"]
-    _walk(doc, "$", errors, FORBIDDEN_KEYS)
+    _walk(_scannable(doc), "$", errors, FORBIDDEN_KEYS)
+    n_refused = _check_common_sections(doc, errors)
     ctx = doc.get("context") if isinstance(doc.get("context"), dict) else None
     scope_known, tm = _check_context(ctx, errors)
     ctx = ctx or {}
@@ -91,8 +92,6 @@ def validate(doc):
 
     lists = {k: _list_of(doc, k, errors) for k in SECTIONS}
     pend = doc.get("pending_decisions")
-    if pend is not None and not (isinstance(pend, list) and all(_real_text(x) for x in pend)):
-        errors.append("pending_decisions: elenco di testi")
     if not scope_known:
         for k in ("activities", "costs", "scenarios", "kpis", "priorities"):
             if lists[k]:

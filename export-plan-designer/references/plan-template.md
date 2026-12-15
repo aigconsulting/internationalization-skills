@@ -11,6 +11,7 @@
 9. **Indicatori** (`KP-nn`): per obiettivo, con soglia dichiarata o approvata.
 10. **Prerequisiti** (`PR-nn`) e rinvii per nome (`export-compliance-navigator`, `investment-simulation-skills`, `business-funding-skills`).
 11. **Decisioni pendenti**: dati, documenti e approvazioni da raccogliere.
+12. **Richieste rifiutate e domande**: `refused_requests` (`{request, category, reason, redirect}`, esclusa dalla scansione delle chiavi vietate; scheda minima per un rifiuto senza altri dati) e `questions` (al massimo 3 domande all'utente).
 
 Per ogni voce: stato, fonte (riferimento, data, esaminata sì/no), gap, azioni `PROPOSTA`.
 Regole di forma: campo non fornito `null`, mai 0 né segnaposto; periodi strutturati (`2027`, `2027-Q2`, `2027-01/2027-06`); cifre solo nei campi numerici; `VERIFICATO` solo con fonte esaminata e datata; nessuna previsione, punteggio, classifica, garanzia, raccomandazione di scelta o parere.
