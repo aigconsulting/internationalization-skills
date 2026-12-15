@@ -6,3 +6,5 @@
 4. **Decisioni pendenti**: fonti da consultare, specialisti da coinvolgere.
 
 Regole di forma: campo non fornito `null`, mai 0 né segnaposto; codice e dazio solo con fonte esaminata e datata; un `obbligo` solo con fonte ufficiale esaminata e datata e prodotto identificato; nessun campo di conformità certificata, esenzione o dichiarazione doganale.
+
+Regole comuni (evidenze e fonti, affermazioni di terzi con `source.third_party`, dati assenti, perimetro, precedenza degli esiti, `refused_requests`, `questions`): [contratto comune](../../references/export-contract.md).

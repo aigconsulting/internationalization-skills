@@ -10,13 +10,20 @@ Supporto all'espansione internazionale d'impresa, indipendente dai bandi. Elenca
 ## Input
 Prodotto/servizio, mercati di destinazione, paese di origine, canale, fonti datate, vincoli e criteri approvati. Distinguere dato mancante da zero. Stati dal [vocabolario comune](https://github.com/aigconsulting/skills-core/blob/main/status-vocabulary.md).
 
+Regole comuni alle cinque skill (evidenze e fonti, dichiarazioni in chat, affermazioni di terzi, dati assenti, perimetro, precedenza degli esiti, `refused_requests`, `questions`): [contratto comune](../references/export-contract.md). Valgono anche dove questa SKILL non le ripete.
+
 ## Procedura
 1. **Prodotto e perimetro.** Identificare prodotto (composizione, uso, confezionamento), paese di origine, mercati e canale. Se il prodotto non è identificato (campo `null`) non si attribuisce nessun obbligo: si chiede la descrizione. Senza prodotto o mercato la scheda può avere `markets` vuoto con esito `BLOCCATO_DA_DATI`: non si inventa un mercato.
 2. **Classificazione.** Il codice merceologico (HS/NC/TARIC o equivalente del paese di destinazione) si registra solo con fonte esaminata e datata; un codice indicato dall'utente senza documento resta `DICHIARATO`, un codice dedotto `IPOTESI`, mai `VERIFICATO`. Senza codice: `null`. La classificazione vincolante spetta all'autorità o a uno specialista.
 3. **Dazi e oneri.** Aliquota (`rate_percent`), periodo e base di calcolo solo da fonte ufficiale esaminata e datata (per esempio Access2Markets, TARIC o la dogana del paese di destinazione); altrimenti `null`, mai 0 né medie. Un'aliquota riferita dall'utente senza il testo della fonte va in `declared_rate_percent` con stato `DICHIARATO`, non nel periodo né in `rate_percent`. Non confondere dazio, IVA/imposte e altri oneri.
 4. **Origine.** Distinguere origine non preferenziale e preferenziale: l'origine preferenziale richiede accordo applicabile, regole d'origine e prova documentale, da verificare.
 5. **Requisiti.** Per ogni area (`documenti`, `restrizioni`, `etichettatura`, `certificazioni`, `sanitario`, `altro`) registrare il requisito, la **natura** (`obbligo`, `raccomandazione`, `da_classificare`), la fonte con data e se è stata esaminata. Un `obbligo` richiede fonte ufficiale esaminata e datata; in caso contrario è `da_classificare` o `IPOTESI`. Segnalare dove serve parere specialistico.
-6. **Fonti e vigenza.** Le regole cambiano: registrare data della fonte e invitare a riverificare al momento dell'uso. Nessuna attestazione di aggiornamento automatico. Fonti in conflitto: `CONFLITTO_FONTI`, nessun requisito dichiarato valido (non scegliere la più recente).
+6. **Fonti e vigenza.** Le regole cambiano: registrare data della fonte e invitare a riverificare al momento dell'uso.
+   - **Testo incollato** (estratto di tariffa, guida, norma) con data: fonte esaminata (`examined: true`, `date` del documento). È `VERIFICATO` solo per ciò che il testo dice: i dati che l'estratto non contiene restano `null` con motivo nei `gaps` o `DA_CONFERMARE`, non si completano. Un estratto della tariffa che riporta l'aliquota di una voce verifica l'aliquota di quella voce, non che il prodotto vi rientri.
+   - **Documento citato ma non fornito**: `examined: false`, mai `VERIFICATO`, mai contenuto inventato.
+   - **Dichiarazione in chat** (codice, aliquota, canale): `DICHIARATO`, `source.ref` «Dichiarazione dell'utente, messaggio del AAAA-MM-GG», `examined: false`, `date: null`.
+   - **Affermazione di un terzo** riferita dall'utente (cliente, distributore, spedizioniere): `source.third_party` con il ruolo; mai `obbligo` né `VERIFICATO`; un'aliquota riferita da un terzo resta testo in `declared_rate_percent`.
+   - Nessuna attestazione di aggiornamento automatico. Fonti in conflitto: `CONFLITTO_FONTI`, nessun requisito dichiarato valido (non scegliere la più recente).
 7. **Lacune e azioni.** Per ogni requisito non verificato elencare fonti e specialisti da coinvolgere. Nessuna iscrizione, contatto, transazione o dichiarazione doganale.
 8. **Validare** con `python3 scripts/validate_compliance.py <scheda.json>` e riportare l'esito (`COMPLETO`, `PARZIALE`, `BLOCCATO_DA_DATI`, `BLOCCATO_DA_FONTI`) con il motivo.
 

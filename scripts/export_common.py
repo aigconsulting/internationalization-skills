@@ -132,6 +132,50 @@ def _check_source_shape(src, tag, errors):
         errors.append(f"{tag}.source.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null se non nota")
     if not isinstance(src.get("examined"), bool):
         errors.append(f"{tag}.source.examined: true o false (esaminata o solo citata)")
+    tp = src.get("third_party")
+    if tp is not None and not _real_text(tp):
+        errors.append(f"{tag}.source.third_party: ruolo del terzo che ha fatto l'affermazione (testo, mai un nome di persona) oppure null")
+    if src.get("official") is not None and not isinstance(src.get("official"), bool):
+        errors.append(f"{tag}.source.official: true o false (fonte ufficiale o no) oppure assente")
+
+
+# Ricordi e approssimazioni dell'utente: la cifra va in declared_value, non in measure (contratto, «Affermazioni di terzi»).
+APPROX_RE = re.compile(
+    r"(?<!\w)(?:circa|all'incirca|più\s+o\s+meno|grosso\s+modo|indicativamente|approssimativ\w*|se\s+ricordo(?:\s+bene)?"
+    r"|ricordo\s+male|lo\s+ricordo|a\s+occhio|intorno\s+a[li]?)(?!\w)", re.IGNORECASE)
+# Quantità espresse a parole: non diventano cifre né soglie.
+VERBAL_RE = re.compile(
+    r"(?<!\w)(?:dimezz\w*|raddopp\w*|triplic\w*|quadruplic\w*|(?:la|della|alla|una)\s+metà|un\s+terzo|un\s+quarto)(?!\w)",
+    re.IGNORECASE)
+
+
+def _third_party(eff):
+    """Vero se una delle fonti è un'affermazione di un terzo riferita dall'utente (source.third_party)."""
+    return any(isinstance(x, dict) and _real_text(x.get("third_party")) for x in eff)
+
+
+def _check_declared_figures(d, tag, st, eff, errors, text_field="statement"):
+    """Affermazioni di terzi, ricordi e quantità a parole: mai cifre in measure (references/export-contract.md)."""
+    m = d.get("measure")
+    has_val = isinstance(m, dict) and m.get("value") is not None
+    dv = d.get("declared_value")
+    if _third_party(eff):
+        if st == "VERIFICATO":
+            errors.append(f"{tag}: un'affermazione di un terzo riferita dall'utente non è mai VERIFICATO (DICHIARATO o IPOTESI)")
+        if has_val:
+            errors.append(f"{tag}.measure: un'affermazione di un terzo riferita dall'utente non diventa una cifra: measure null, la cifra resta testo in declared_value")
+        if dv is not None and not isinstance(dv, str):
+            errors.append(f"{tag}.declared_value: per un'affermazione di un terzo solo testo («circa 30%, riferito a voce»), mai numero né {{value, unit, period}}")
+    if has_val and st == "DICHIARATO":
+        texts = [d.get(text_field)] + [x.get("ref") for x in eff if isinstance(x, dict)]
+        hit = next((APPROX_RE.search(t) for t in texts if isinstance(t, str) and APPROX_RE.search(t)), None)
+        if hit:
+            errors.append(f"{tag}.measure: un ricordo o un'approssimazione («{hit.group(0)}») va solo in declared_value, measure null")
+    if has_val and not any(_source_ok(x) for x in eff):
+        texts = [d.get(text_field)] + [x.get("ref") for x in eff if isinstance(x, dict)]
+        hit = next((VERBAL_RE.search(t) for t in texts if isinstance(t, str) and VERBAL_RE.search(t)), None)
+        if hit:
+            errors.append(f"{tag}.measure: una quantità espressa a parole («{hit.group(0)}») non si converte in cifra: resta nel testo")
 
 
 def _check_measure(m, tag, st, has_ref, errors, value_statuses, need_ref=True):
@@ -239,6 +283,7 @@ def _check_item(d, tag, errors, *, verifiable=True, value_statuses=NUM_STATUSES,
         if isinstance(d.get("measure"), dict) and d["measure"].get("value") is not None:
             errors.append(f"{tag}.declared_value: incompatibile con measure.value valorizzato")
     _check_measure(d.get("measure"), tag, st, has_ref, errors, value_statuses, need_ref)
+    _check_declared_figures(d, tag, st, eff, errors, text_field)
     if isinstance(d.get("measure"), dict) and d["measure"].get("value") is not None and st in ("MANCANTE", "NON_APPLICABILE"):
         errors.append(f"{tag}.measure: valore incompatibile con stato {st}")
 

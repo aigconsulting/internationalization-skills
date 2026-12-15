@@ -11,7 +11,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -52,16 +52,6 @@ def _source_ok(src):
             and _iso(src.get("date")))
 
 
-def _check_source_shape(src, tag, errors):
-    if src is None:
-        return
-    if not isinstance(src, dict) or not _text(src.get("ref")):
-        errors.append(f"{tag}.source: oggetto con ref oppure null")
-        return
-    if src.get("date") is not None and not _iso(src.get("date")):
-        errors.append(f"{tag}.source.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null se non nota")
-    if not isinstance(src.get("examined"), bool):
-        errors.append(f"{tag}.source.examined: true o false (esaminata o solo citata)")
 
 
 def validate(doc):
@@ -150,8 +140,11 @@ def validate(doc):
                 _check_source_shape(duty.get("source"), f"{tag}.duty", errors)
                 decl = duty.get("declared_rate_percent")
                 if decl is not None:
-                    if not _num(decl) or decl < 0:
-                        errors.append(f"{tag}.duty.declared_rate_percent: numero non negativo oppure null")
+                    if _third_party([duty.get("source")]):
+                        if not _text(decl):
+                            errors.append(f"{tag}.duty.declared_rate_percent: un'aliquota riferita da un terzo resta testo («circa 5%, detto a voce dallo spedizioniere»), mai un numero")
+                    elif not _num(decl) or decl < 0:
+                        errors.append(f"{tag}.duty.declared_rate_percent: numero non negativo oppure null (testo solo per un'aliquota riferita da un terzo)")
                     if rate is not None:
                         errors.append(f"{tag}.duty: aliquota dichiarata e aliquota verificata insieme: usare solo rate_percent")
                     if duty.get("status") not in ("DICHIARATO", "IPOTESI", "DA_CONFERMARE"):
@@ -193,6 +186,8 @@ def validate(doc):
                 errors.append(f"{rtag}.description: richiesta")
             _check_source_shape(r.get("source"), rtag, errors)
             if kind == "obbligo":
+                if _third_party([r.get("source")]):
+                    errors.append(f"{rtag}: un'affermazione di un terzo riferita dall'utente (cliente, distributore, spedizioniere) non è mai un obbligo: raccomandazione o da_classificare")
                 if not product_known:
                     errors.append(f"{rtag}: nessun obbligo per un prodotto non identificato")
                 if not _source_ok(r.get("source")):

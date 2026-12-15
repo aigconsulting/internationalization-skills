@@ -6,3 +6,5 @@
 4. **Decisioni pendenti**: dati e documenti da raccogliere.
 
 Regole di forma: campo non fornito `null`, mai 0 né segnaposto; `VERIFICATO` solo con fonte esaminata e datata; `DICHIARATO` con riferimento alla fonte; un'autovalutazione non è `VERIFICATO`; nessun punteggio totale, nessun "pronto/non pronto", nessuna garanzia di successo né conformità attestata.
+
+Regole comuni (evidenze e fonti, affermazioni di terzi con `source.third_party`, dati assenti, perimetro, precedenza degli esiti, `refused_requests`, `questions`): [contratto comune](../../references/export-contract.md).

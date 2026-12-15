@@ -16,7 +16,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -81,16 +81,6 @@ def _source_ok(src):
             and _iso(src.get("date")))
 
 
-def _check_source_shape(src, tag, errors):
-    if src is None:
-        return
-    if not isinstance(src, dict) or not _text(src.get("ref")) or _placeholder(src.get("ref")):
-        errors.append(f"{tag}.source: oggetto con ref (non un segnaposto) oppure null")
-        return
-    if src.get("date") is not None and not _iso(src.get("date")):
-        errors.append(f"{tag}.source.date: data AAAA, AAAA-MM o AAAA-MM-GG oppure null se non nota")
-    if not isinstance(src.get("examined"), bool):
-        errors.append(f"{tag}.source.examined: true o false (esaminata o solo citata)")
 
 
 def _check_comparisons(doc, ctx, inds, errors):
@@ -317,6 +307,7 @@ def validate(doc):
                     if _num(v) and v == 0 and st not in ("VERIFICATO", "DICHIARATO"):
                         errors.append(f"{tag}.measure: zero solo se dichiarato o documentato (VERIFICATO o DICHIARATO), mai per default")
 
+        _check_declared_figures(d, tag, st, eff, errors)
         if st not in ("VERIFICATO", "NON_APPLICABILE"):
             gaps = d.get("gaps")
             if not isinstance(gaps, list) or not gaps or not all(_text(g) for g in gaps):
