@@ -12,7 +12,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _placeholder, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -35,6 +35,7 @@ CADENCE_UNIT = re.compile(
     r"/\s*(mese|mesi|anno|anni|giorno|giorni|settimana|settimane|trimestre|semestre|ora|ore|turno|"
     r"month|year|day|week|quarter|hour)\b", re.IGNORECASE)
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
+NO_COMPLETE_STATUSES = {"MANCANTE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "DA_CONFERMARE", "IPOTESI", "PROPOSTA"}
 DM_RE = re.compile(r"^DM-\d{2,}$")
 ST_LIST = "VERIFICATO, DICHIARATO, DA_CONFERMARE, NON_VERIFICABILE, CONFLITTO_FONTI, IPOTESI, PROPOSTA, DECISIONE_APPROVATA, MANCANTE, NON_APPLICABILE"
 OUT_LIST = "COMPLETO, PARZIALE, BLOCCATO_DA_DATI, BLOCCATO_DA_FONTI"
@@ -82,6 +83,7 @@ def validate(doc):
     tm = ctx.get("target_markets")
     if tm is not None and not (isinstance(tm, list) and tm and all(_text(x) for x in tm)):
         errors.append("context.target_markets: elenco non vuoto di testi oppure null se non forniti")
+    as_of = ctx.get("as_of")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     scope_known = _text(ctx.get("product")) and isinstance(tm, list) and bool(tm)
@@ -122,13 +124,16 @@ def validate(doc):
         if area not in AREAS:
             errors.append(f"{tag}.area: una tra {sorted(AREAS)}")
         else:
-            areas[area] = st
-        if kind not in EVIDENCE_KINDS:
-            errors.append(f"{tag}.evidence_kind: uno tra {sorted(EVIDENCE_KINDS)}")
+            areas.setdefault(area, []).append(d)  # tutte le voci di un'area, anche due nella stessa (nessuna sovrascrittura)
+        if st == "MANCANTE":
+            if kind is not None:
+                errors.append(f"{tag}.evidence_kind: null per una dimensione MANCANTE (nessun dato, quindi né evidenza né autovalutazione)")
+        elif kind not in EVIDENCE_KINDS and not (kind is None and st == "NON_APPLICABILE"):
+            errors.append(f"{tag}.evidence_kind: uno tra {sorted(EVIDENCE_KINDS)} (null solo per MANCANTE o NON_APPLICABILE)")
         if st not in STATUSES:
             errors.append(f"{tag}.status: fuori dal vocabolario comune, ammessi {ST_LIST}")
-        if not _text(d.get("statement")):
-            errors.append(f"{tag}.statement: richiesta")
+        if not _text(d.get("statement")) or _placeholder(d.get("statement")):
+            errors.append(f"{tag}.statement: testo richiesto, non un segnaposto («Non fornito», «n.d.»): per una dimensione MANCANTE dire quale dato manca («Dato sulla logistica non raccolto»)")
         src = d.get("source")
         srcs = d.get("sources")
         _check_source_shape(src, tag, errors)
@@ -163,6 +168,10 @@ def validate(doc):
                 errors.append(f"{tag}: VERIFICATO richiede fonte esaminata e datata")
             if kind == "autovalutazione":
                 errors.append(f"{tag}: un'autovalutazione non può essere VERIFICATO (stati ammessi: {ST_LIST})")
+        if st == "VERIFICATO" and _full_date(as_of):
+            old = [x for x in eff if isinstance(x, dict) and _iso(x.get("date")) and int(x["date"][:4]) < int(as_of[:4])]
+            if old and not (isinstance(d.get("gaps"), list) and any(_text(g) for g in d["gaps"])):
+                errors.append(f"{tag}.gaps: documento datato {old[0]['date']}, precedente all'anno dell'analisi ({as_of[:4]}): annotare l'età del documento in gaps")
         if st == "DICHIARATO" and not has_ref:
             errors.append(f"{tag}: DICHIARATO richiede il riferimento alla fonte (source.ref)")
 
@@ -221,8 +230,17 @@ def validate(doc):
         missing = sorted(AREAS - set(areas))
         if missing:
             errors.append(f"outcome: COMPLETO richiede tutte le dimensioni, mancano {missing}")
-        if any(s in ("MANCANTE", "NON_VERIFICABILE", "CONFLITTO_FONTI") for s in areas.values()):
-            errors.append("outcome: COMPLETO incompatibile con dimensioni MANCANTE, NON_VERIFICABILE o CONFLITTO_FONTI")
+        items = [d for ds in areas.values() for d in ds]
+        if any(d.get("status") in NO_COMPLETE_STATUSES for d in items):
+            errors.append("outcome: COMPLETO incompatibile con dimensioni MANCANTE, NON_VERIFICABILE, CONFLITTO_FONTI, DA_CONFERMARE, IPOTESI o PROPOSTA (contano tutte le voci, anche due nella stessa area)")
+        for area, ds in sorted(areas.items()):
+            if not any(d.get("status") in ("VERIFICATO", "DICHIARATO", "DECISIONE_APPROVATA", "NON_APPLICABILE") for d in ds):
+                errors.append(f"outcome: COMPLETO richiede per l'area {area} almeno una voce VERIFICATO, DICHIARATO, DECISIONE_APPROVATA o NON_APPLICABILE")
+        for d in items:
+            m = d.get("measure")
+            fact = (isinstance(m, dict) and m.get("value") is not None) or d.get("declared_value") is not None
+            if (fact or d.get("evidence_kind") == "evidenza") and d.get("status") == "DICHIARATO":
+                errors.append(f"outcome: COMPLETO incompatibile con {d.get('id')}: un fatto (cifra o evidenza documentale) solo dichiarato va VERIFICATO; DICHIARATO solo per un'autovalutazione senza cifre")
     return errors
 
 
