@@ -14,7 +14,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _macro_area, MACRO_AREA_MSG, GENERIC_PRODUCT, _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -106,7 +106,9 @@ def validate(doc):
             errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
-    product_known = _text(ctx.get("product"))
+    product_known = _text(ctx.get("product")) and not GENERIC_PRODUCT.match(ctx["product"].strip())
+    if _text(ctx.get("product")) and not product_known:
+        errors.append("context.product: etichetta generica («prodotto X», «un prodotto») non è un prodotto: usare null")
 
     outcome = doc.get("outcome")
     if outcome not in OUTCOMES:
@@ -135,6 +137,8 @@ def validate(doc):
         seen.add(mid)
         if not _text(m.get("country")):
             errors.append(f"{tag}.country: richiesto")
+        elif _macro_area(m.get("country")):
+            errors.append(f"{tag}.country: «{m['country']}»: {MACRO_AREA_MSG}")
 
         # classificazione
         cl = m.get("classification")

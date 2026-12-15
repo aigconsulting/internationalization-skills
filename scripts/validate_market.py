@@ -19,7 +19,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _macro_area, MACRO_AREA_MSG, _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -181,6 +181,9 @@ def validate(doc):
         errors.append("context.target_markets: elenco non vuoto di testi oppure null se non forniti")
     elif isinstance(tm, list) and len(set(tm)) != len(tm):
         errors.append("context.target_markets: mercati duplicati")
+    if isinstance(tm, list) and any(_macro_area(x) for x in tm):
+        errors.append(f"context.target_markets: {[x for x in tm if _macro_area(x)]}: {MACRO_AREA_MSG}")
+        tm = None
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     scope_known = (_text(ctx.get("product")) and not _placeholder(ctx.get("product"))

@@ -12,7 +12,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _placeholder, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _macro_area, MACRO_AREA_MSG, GENERIC_PRODUCT, _iso, _full_date, _num, _text, _placeholder, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -80,13 +80,19 @@ def validate(doc):
     for f in ("company", "product"):
         if not _text_or_null(ctx.get(f)):
             errors.append(f"context.{f}: testo oppure null se non fornito (non un segnaposto)")
+    if _text(ctx.get("product")) and GENERIC_PRODUCT.match(ctx["product"].strip()):
+        errors.append("context.product: etichetta generica («prodotto X», «un prodotto») non è un prodotto: usare null")
     tm = ctx.get("target_markets")
     if tm is not None and not (isinstance(tm, list) and tm and all(_text(x) for x in tm)):
         errors.append("context.target_markets: elenco non vuoto di testi oppure null se non forniti")
+    if isinstance(tm, list) and any(_macro_area(x) for x in tm):
+        errors.append(f"context.target_markets: {[x for x in tm if _macro_area(x)]}: {MACRO_AREA_MSG}")
+        tm = None
     as_of = ctx.get("as_of")
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
-    scope_known = _text(ctx.get("product")) and isinstance(tm, list) and bool(tm)
+    scope_known = (_text(ctx.get("product")) and not GENERIC_PRODUCT.match(ctx["product"].strip())
+                   and isinstance(tm, list) and bool(tm))
 
     outcome = doc.get("outcome")
     if outcome not in OUTCOMES:

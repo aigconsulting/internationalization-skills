@@ -152,6 +152,32 @@ class CommonSections(unittest.TestCase):
                 self.bad(v, a, "pending_decisions")
 
 
+class Perimeter(unittest.TestCase):
+    """Tema 9 della prima prova cieca: macro-aree e prodotti generici non sono perimetro."""
+
+    def test_macro_area_is_not_a_market(self):
+        for name in ("readiness", "market", "plan", "entry"):
+            for area in ("Asia", "Europa", "extra UE", "Medio Oriente", "estero", "UE", "l'America"):
+                validate, a = load(name)
+                a["context"]["target_markets"] = [area]
+                errs = validate(a)
+                self.assertTrue(any("area geografica senza paese" in e for e in errs), (name, area, errs))
+        validate, a = load("compliance")
+        a["markets"][0]["country"] = "Asia"
+        self.assertTrue(any("area geografica senza paese" in e for e in validate(a)))
+
+    def test_country_names_with_area_words_allowed(self):
+        validate, a = load("plan")
+        a["context"]["target_markets"] = ["Sudafrica", "Stati Uniti d'America"]
+        self.assertFalse(any("area geografica" in e for e in validate(a)))
+
+    def test_generic_product_in_compliance_and_readiness(self):
+        for name in ("compliance", "readiness"):
+            validate, a = load(name)
+            a["context"]["product"] = "prodotto X"
+            self.assertTrue(any("etichetta generica" in e for e in validate(a)), name)
+
+
 class IsolatedCopy(unittest.TestCase):
     """I validatori funzionano con python3 -I da una copia isolata del repository (modulo comune compreso)."""
 

@@ -31,6 +31,19 @@ CADENCE_UNIT = re.compile(
     r"/\s*(mese|mesi|anno|anni|giorno|giorni|settimana|settimane|trimestre|semestre|ora|ore|turno|"
     r"month|year|day|week|quarter|hour)\b", re.IGNORECASE)
 DURATION_UNIT = re.compile(r"^(giorni|giorno|settimane|settimana|mesi|mese|anni|anno)( lavorativi| solari)?$", re.IGNORECASE)
+# Etichette di area geografica (elenco chiuso di forme, non dati di mercato): come valore intero non sono un mercato.
+MACRO_AREA = re.compile(
+    r"^(l'|il |la |i |gli |le )?(asia|europa|africa|america|americhe|nord america|sud america|america latina|oceania|"
+    r"medio oriente|vicino oriente|estremo oriente|sud-?est asiatico|nord africa|africa subsahariana|balcani|"
+    r"extra[- ]?ue|paesi extra[- ]?ue|ue|unione europea|paesi ue|estero|mercati esteri|resto del mondo|mondo)$",
+    re.IGNORECASE)
+MACRO_AREA_MSG = "area geografica senza paese (continente, «extra UE», regione): non è un mercato, usare null e chiedere i paesi"
+
+
+def _macro_area(v):
+    return isinstance(v, str) and bool(MACRO_AREA.match(v.strip()))
+
+
 GENERIC_PRODUCT = re.compile(
     r"^(il |un |lo |una |mio |il mio |un mio )?(prodotto|servizio|bene|articolo)( (x|y|z|a|b|generico|qualsiasi|tipo))?$",
     re.IGNORECASE)
@@ -340,6 +353,9 @@ def _check_context(ctx, errors):
         tm = None
     elif isinstance(tm, list) and len(set(tm)) != len(tm):
         errors.append("context.target_markets: mercati duplicati")
+    if isinstance(tm, list) and any(_macro_area(x) for x in tm):
+        errors.append(f"context.target_markets: {[x for x in tm if _macro_area(x)]}: {MACRO_AREA_MSG}")
+        tm = None
     if not _full_date(ctx.get("as_of")):
         errors.append("context.as_of: data ISO richiesta")
     known = (_real_text(ctx.get("product")) and not GENERIC_PRODUCT.match(ctx["product"].strip())
