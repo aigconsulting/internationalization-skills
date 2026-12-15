@@ -168,8 +168,9 @@ class ValidateEntry(unittest.TestCase):
         for sec, iid in (("evaluations", "EV-01"), ("partner_evidence", "PA-01"), ("contract_points", "CT-01")):
             a = sample(); get(a, sec, iid)["option_id"] = "OP-99"
             self.bad(a, "inesistente")
-            a = sample(); get(a, sec, iid)["option_id"] = None
-            self.bad(a, "option_id: richiesto")
+            if sec != "contract_points":  # un punto contrattuale con option_id null è comune a tutte le opzioni
+                a = sample(); get(a, sec, iid)["option_id"] = None
+                self.bad(a, "option_id: richiesto")
 
     def test_dimension_from_closed_list(self):
         a = sample(); get(a, "evaluations", "EV-01")["dimension"] = "popolarità"
@@ -374,6 +375,17 @@ class ValidateEntry(unittest.TestCase):
         self.bad(a, "margin_holder")
         a = complete(); a["evaluations"][0]["margin_holder"] = "azienda"
         self.bad(a, "solo per la dimensione margini")
+
+
+    # Tema 10 della prima prova cieca: punti contrattuali comuni
+    def test_common_contract_point_option_null(self):
+        a = complete()
+        a["contract_points"] = [{"id": "CT-01", "option_id": None, "topic": "Pagamenti",
+                                 "statement": "Pagamento anticipato richiesto a ogni controparte", "status": "DICHIARATO",
+                                 "source": copy.deepcopy(CHAT), "gaps": ["verifica con il proprio consulente legale"]}]
+        self.assertEqual(validate(a), [])
+        a = sample(); get(a, "evaluations", "EV-01")["option_id"] = None
+        self.bad(a, "option_id: richiesto")
 
 
 if __name__ == "__main__":

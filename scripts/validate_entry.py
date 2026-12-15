@@ -81,10 +81,10 @@ def validate(doc):
         pairs.add((mk, mode))
         opt_info[d.get("id")] = d
 
-    def option_ref(d, tag):
+    def option_ref(d, tag, common_ok=False):
         oid = d.get("option_id")
         if oid is None:
-            if scope_known:
+            if scope_known and not common_ok:
                 errors.append(f"{tag}.option_id: richiesto (null solo con perimetro ignoto)")
             return None
         if oid not in ids["o"]:
@@ -148,7 +148,7 @@ def validate(doc):
         states.append((res[0], res[2], False))
         if res[3] and res[0] not in ("DICHIARATO", "DECISIONE_APPROVATA"):
             unexamined_bad.append(tag)
-        option_ref(d, tag)
+        option_ref(d, tag, common_ok=True)  # option_id null: punto comune a tutte le opzioni
         if not _real_text(d.get("topic")):
             errors.append(f"{tag}.topic: tema contrattuale da verificare (testo)")
         if not scope_known and res[0] not in UNKNOWN_SCOPE_STATUSES:
@@ -225,7 +225,7 @@ def validate(doc):
                             isinstance(e.get("measure"), dict) and e["measure"].get("value") is not None
                             and e.get("status") in NUM_STATUSES for e in de):
                         errors.append(f"outcome: COMPLETO richiede per {oid}/{dim} un valore VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
-                if not any(c.get("option_id") == oid and c.get("status") in ("VERIFICATO", "DICHIARATO") for c in contracts if isinstance(c, dict)):
+                if not any(c.get("option_id") in (oid, None) and c.get("status") in ("VERIFICATO", "DICHIARATO") for c in contracts if isinstance(c, dict)):
                     errors.append(f"outcome: COMPLETO richiede per {oid} almeno un punto contrattuale VERIFICATO o DICHIARATO")
             # fatti: costi da preventivo e accordi o disponibilità dei partner richiedono VERIFICATO
             for e in ev_info.values():
