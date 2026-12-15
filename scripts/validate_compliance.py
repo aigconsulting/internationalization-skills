@@ -6,10 +6,12 @@ Regole: codice merceologico e dazio solo con fonte esaminata e datata; un obblig
 ufficiale esaminata e datata e prodotto identificato; campi non forniti null (mai 0 né segnaposti);
 nessuna attestazione di conformità, esenzione, via libera o dichiarazione doganale.
 """
-import json
+import os
 import re
 import sys
-from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from export_common import _iso, _full_date, _num, _text, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -25,37 +27,10 @@ FORBIDDEN_KEYS = {
 }
 EX_RE = re.compile(r"^EX-\d{2,}$")
 RQ_RE = re.compile(r"^RQ-\d{2,}$")
-PARTIAL_DATE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
-
-
-def _iso(v):
-    if not isinstance(v, str) or not PARTIAL_DATE.match(v):
-        return False
-    try:
-        date.fromisoformat(v if len(v) == 10 else v + ("-01" if len(v) == 7 else "-01-01"))
-        return True
-    except ValueError:
-        return False
-
-
-def _full_date(v):
-    try:
-        date.fromisoformat(v)
-        return True
-    except (TypeError, ValueError):
-        return False
-
-
-def _text(v):
-    return isinstance(v, str) and v.strip() != ""
 
 
 def _text_or_null(v):
     return v is None or _text(v)
-
-
-def _num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and v not in (float("inf"), float("-inf"))
 
 
 def _walk(node, path, errors):
@@ -235,22 +210,5 @@ def validate(doc):
     return errors
 
 
-def main(argv):
-    if len(argv) != 2:
-        print("uso: validate_compliance.py <scheda.json>", file=sys.stderr)
-        return 2
-    try:
-        with open(argv[1], encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (OSError, json.JSONDecodeError) as exc:
-        print(f"FAIL: {exc}")
-        return 1
-    errors = validate(doc)
-    for e in errors:
-        print("ERRORE:", e)
-    print("PASS" if not errors else f"FAIL: {len(errors)} errori")
-    return 1 if errors else 0
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(run(sys.argv, "validate_compliance.py", validate))
