@@ -2,6 +2,7 @@
   "context": {
     "product": "Conserve vegetali in vasetto di vetro (dato sintetico)",
     "product_code": null,
+    "product_code_status": null,
     "target_markets": ["Paese Demo A (dato sintetico)", "Paese Demo B (dato sintetico)"],
     "as_of": "2026-03-01"
   },
@@ -36,7 +37,7 @@
       "id": "IN-03",
       "market": "Paese Demo A (dato sintetico)",
       "kind": "dazi_barriere",
-      "data_kind": "dato_commercio",
+      "data_kind": null,
       "statement": "Il consulente dell'azienda riferisce un dazio per il codice scelto, senza il testo della fonte (dato sintetico)",
       "measure": null,
       "declared_value": "indicato a voce, senza periodo né base di calcolo",
@@ -49,7 +50,7 @@
       "id": "IN-04",
       "market": "Paese Demo B (dato sintetico)",
       "kind": "canali",
-      "data_kind": "dato_commercio",
+      "data_kind": null,
       "statement": "Dato sui canali di distribuzione non raccolto",
       "measure": null,
       "status": "MANCANTE",
@@ -67,5 +68,14 @@
       "limits": null
     }
   ],
-  "pending_decisions": ["Confermare codice merceologico e mercati prioritari"]
+  "pending_decisions": ["Confermare codice merceologico e mercati prioritari"],
+  "refused_requests": [
+    {
+      "request": "Dimmi qual è il mercato migliore tra i due",
+      "category": "scelta",
+      "reason": "Nessuna scala approvata né dati omogenei verificati su tutti i tipi di indicatore; la scelta spetta all'utente",
+      "redirect": "Indicatori con fonte, stato e lacune; criteri di scelta dell'utente"
+    }
+  ],
+  "questions": ["Qual è il codice merceologico che usate per le conserve?"]
 }

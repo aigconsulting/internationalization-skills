@@ -43,7 +43,11 @@
       "statement": "Costo di avvio con il distributore, citato dall'utente da un preventivo non fornito",
       "measure": {"value": 12000, "unit": "EUR", "period": "2027"},
       "status": "DICHIARATO",
-      "source": {"ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)", "date": null, "examined": false},
+      "source": {
+        "ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)",
+        "date": null,
+        "examined": false
+      },
       "gaps": ["Testo del preventivo per verificare voci e periodo"]
     },
     {
@@ -119,5 +123,17 @@
       "limits": "Entrambe le valutazioni sono ipotesi di lavoro senza fonte: non misurano alcuna differenza"
     }
   ],
-  "pending_decisions": ["Raccogliere preventivi e bozze di contratto per ciascuna modalità", "Indicare modalità da confrontare per il Paese Demo B"]
+  "pending_decisions": [
+    "Raccogliere preventivi e bozze di contratto per ciascuna modalità",
+    "Indicare modalità da confrontare per il Paese Demo B"
+  ],
+  "refused_requests": [
+    {
+      "request": "Dimmi quale modalità è la migliore",
+      "category": "scelta",
+      "reason": "Nessuna scala approvata né dati omogenei verificati; la scelta della modalità spetta all'utente",
+      "redirect": "Confronto affiancato con fonti, stati e lacune"
+    }
+  ],
+  "questions": ["Quali modalità vuoi confrontare per il Paese Demo B?"]
 }

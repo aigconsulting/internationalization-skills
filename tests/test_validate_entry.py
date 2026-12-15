@@ -168,8 +168,9 @@ class ValidateEntry(unittest.TestCase):
         for sec, iid in (("evaluations", "EV-01"), ("partner_evidence", "PA-01"), ("contract_points", "CT-01")):
             a = sample(); get(a, sec, iid)["option_id"] = "OP-99"
             self.bad(a, "inesistente")
-            a = sample(); get(a, sec, iid)["option_id"] = None
-            self.bad(a, "option_id: richiesto")
+            if sec != "contract_points":  # un punto contrattuale con option_id null è comune a tutte le opzioni
+                a = sample(); get(a, sec, iid)["option_id"] = None
+                self.bad(a, "option_id: richiesto")
 
     def test_dimension_from_closed_list(self):
         a = sample(); get(a, "evaluations", "EV-01")["dimension"] = "popolarità"
@@ -265,16 +266,58 @@ class ValidateEntry(unittest.TestCase):
 
     def test_blocked_rules_with_known_scope(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "BLOCCATO_DA_DATI con perimetro noto")
+        self.bad(a, "BLOCCATO_DA_DATI solo se nessuna voce ha un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
         self.bad(a, "BLOCCATO_DA_FONTI solo se nessuna voce")
         a = sample()
         a["evaluations"] = [get(a, "evaluations", "EV-02"), get(a, "evaluations", "EV-05")]
         a["partner_evidence"] = []; a["contract_points"] = []; a["comparisons"] = []
         a["outcome"] = "BLOCCATO_DA_DATI"; self.assertEqual(validate(a), [])
-        a["outcome"] = "BLOCCATO_DA_FONTI"; self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        # solo un punto contrattuale da confermare su un documento non fornito: l'unico ostacolo è la fonte
+        a["evaluations"] = [get(a, "evaluations", "EV-05")]
+        a["contract_points"] = [get(sample(), "contract_points", "CT-01")]
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+
+    def test_skill_hypotheses_alone_are_not_a_result(self):
+        """Tema 10: IPOTESI su controllo e rischi scritte dalla skill non rendono PARZIALE la scheda."""
+        a = sample()
+        a["evaluations"] = [get(a, "evaluations", x) for x in ("EV-02", "EV-03", "EV-04", "EV-05")]
+        get(a, "options", "OP-01")["status"] = "PROPOSTA"; get(a, "options", "OP-01")["source"] = None
+        a["partner_evidence"] = []; a["contract_points"] = []
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        get(a, "evaluations", "EV-03")["source"] = {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-15", "date": None, "examined": False}
+        a["outcome"] = "PARZIALE"
+        self.assertEqual(validate(a), [])
+
+    def test_not_applicable_option_is_a_result(self):
+        a = sample()
         a["evaluations"] = [get(a, "evaluations", "EV-02")]
-        self.bad(a, "richiede almeno una voce NON_VERIFICABILE")
+        a["partner_evidence"] = []; a["contract_points"] = []; a["comparisons"] = []
+        get(a, "options", "OP-03").update(status="NON_APPLICABILE", statement="Vendita online non pertinente: l'utente vende solo a catene", gaps=[])
+        self.assertEqual(validate(a), [])
+
+    # Tema 2 della prima prova cieca: rinvio a compliance solo per requisiti regolatori, opzione NON_APPLICABILE
+    def test_compliance_delegation_not_for_tax_or_corporate(self):
+        a = sample(); get(a, "evaluations", "EV-05")["statement"] = "Vincoli fiscali e stabile organizzazione nel Paese Demo A"
+        self.bad(a, "non quelli fiscali o societari")
+        a = sample(); d = get(a, "evaluations", "EV-05")
+        d.update(statement="Vincoli fiscali per la vendita online nel Paese Demo A", delegated_to=None, status="DA_CONFERMARE",
+                 gaps=["Verificare con il consulente fiscale o legale"])
+        self.assertEqual(validate(a), [])
+
+    def test_not_applicable_option_source_null_or_motivating(self):
+        for src in (None, copy.deepcopy(CHAT)):
+            a = sample()
+            get(a, "options", "OP-03").update(status="NON_APPLICABILE", source=src, gaps=[],
+                                              statement="Vendita online non pertinente: servizio erogato solo in presenza")
+            self.assertEqual(validate(a), [], src)
 
     def test_complete_rules(self):
         a = complete(); a["options"] = a["options"][:1]
@@ -284,7 +327,12 @@ class ValidateEntry(unittest.TestCase):
         self.bad(a, "dimensione rischi per OP-02")
         a = complete(); get(a, "evaluations", "EV-01").update(status="DICHIARATO", source=copy.deepcopy(CHAT), gaps=["preventivo"])
         a["comparisons"][0]["limits"] = "Una valutazione è dichiarata, l'altra documentata"
-        self.assertEqual(validate(a), [])
+        self.bad(a, "un costo solo dichiarato è un fatto")
+        a = complete(); get(a, "evaluations", "EV-03").update(status="DICHIARATO", source=copy.deepcopy(CHAT), gaps=["contratto"])
+        self.assertEqual(validate(a), [])  # margini: scelta o stima dell'organizzazione, DICHIARATO ammesso
+        a = complete(); a["partner_evidence"] = [{"id": "PA-01", "option_id": "OP-01", "evidence_kind": "accordo", "partner": "Distributore Demo",
+                                                  "statement": "Accordo riferito dall'utente", "status": "DICHIARATO", "source": copy.deepcopy(CHAT), "gaps": ["testo"]}]
+        self.bad(a, "accordi e disponibilità dei partner sono fatti")
         a = complete(); get(a, "evaluations", "EV-01").update(measure=None, status="MANCANTE", source=None, gaps=["preventivo"])
         a["comparisons"] = []
         self.bad(a, "COMPLETO richiede per OP-01/costi un valore")
@@ -301,6 +349,43 @@ class ValidateEntry(unittest.TestCase):
         self.assertEqual(validate(a), [])  # il rinvio dichiarato non blocca COMPLETO
         a = complete(); a["context"]["target_markets"] = [A, B]
         self.bad(a, "almeno due modalità confrontabili per il mercato")
+
+
+    # Tema 8 della prima prova cieca: durate e titolare del margine
+    def test_duration_without_period(self):
+        a = complete(); e = next(x for x in a["evaluations"] if x["dimension"] == "tempi")
+        e["measure"] = {"value": 6, "unit": "mesi", "period": None}
+        self.assertEqual(validate(a), [])
+        e["measure"] = {"value": 6, "unit": "EUR", "period": None}
+        self.bad(a, "unità e periodo")
+        a = complete(); e = next(x for x in a["evaluations"] if x["dimension"] == "costi")
+        e["measure"] = {"value": 6, "unit": "mesi", "period": None}
+        self.bad(a, "unità e periodo")
+
+    def test_margin_holder(self):
+        a = complete()
+        m = [x for x in a["evaluations"] if x["dimension"] == "margini"]
+        for x in m:
+            x["margin_holder"] = "azienda"
+        a["comparisons"].append({"id": "CF-02", "dimension": "margini", "evaluation_ids": [m[0]["id"], m[1]["id"]], "limits": None})
+        self.assertEqual(validate(a), [])
+        m[1]["margin_holder"] = "partner"
+        self.bad(a, "titolare del margine")
+        m[1]["margin_holder"] = "distributore"
+        self.bad(a, "margin_holder")
+        a = complete(); a["evaluations"][0]["margin_holder"] = "azienda"
+        self.bad(a, "solo per la dimensione margini")
+
+
+    # Tema 10 della prima prova cieca: punti contrattuali comuni
+    def test_common_contract_point_option_null(self):
+        a = complete()
+        a["contract_points"] = [{"id": "CT-01", "option_id": None, "topic": "Pagamenti",
+                                 "statement": "Pagamento anticipato richiesto a ogni controparte", "status": "DICHIARATO",
+                                 "source": copy.deepcopy(CHAT), "gaps": ["verifica con il proprio consulente legale"]}]
+        self.assertEqual(validate(a), [])
+        a = sample(); get(a, "evaluations", "EV-01")["option_id"] = None
+        self.bad(a, "option_id: richiesto")
 
 
 if __name__ == "__main__":

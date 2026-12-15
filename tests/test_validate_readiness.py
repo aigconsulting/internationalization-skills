@@ -146,7 +146,7 @@ class ValidateReadiness(unittest.TestCase):
     def test_known_scope_no_data_blocked_by_data(self):
         a = sample()
         for d in a["dimensions"]:
-            d.update(status="MANCANTE", measure=None, source=None, statement="Non fornito", gaps=["dato mancante"])
+            d.update(status="MANCANTE", measure=None, source=None, statement="Dato non raccolto", evidence_kind=None, gaps=["dato mancante"])
         a["outcome"] = "BLOCCATO_DA_DATI"; a["outcome_reason"] = "nessun dato sull'azienda"
         self.assertEqual(validate(a), [])
         a["outcome"] = "COMPLETO"
@@ -230,7 +230,7 @@ class ValidateReadiness(unittest.TestCase):
         d["sources"] = [{"ref": "A", "date": "2026-09-01", "examined": True}, {"ref": "B", "date": "2026-06-30", "examined": True}]
         self.assertEqual(validate(a), [])
         a = self.unknown_scope(); d = a["dimensions"][0]
-        d.update(status="MANCANTE", source=None, measure=None)
+        d.update(status="MANCANTE", source=None, measure=None, evidence_kind=None)
         self.assertEqual(validate(a), [])
 
     def test_unknown_scope_rejects_other_statuses(self):
@@ -254,7 +254,7 @@ class ValidateReadiness(unittest.TestCase):
         a, d = self.conflict()
         for x in a["dimensions"]:
             if x is not d:
-                x.update(status="MANCANTE", measure=None, source=None, statement="Non fornito", gaps=["dato mancante"])
+                x.update(status="MANCANTE", measure=None, source=None, statement="Dato non raccolto", evidence_kind=None, gaps=["dato mancante"])
         a["outcome"] = "PARZIALE"; a["outcome_reason"] = "conflitto registrato"
         self.assertEqual(validate(a), [])
         a["outcome"] = "BLOCCATO_DA_DATI"
@@ -266,6 +266,67 @@ class ValidateReadiness(unittest.TestCase):
         for ph in ("", "  "):
             a = sample(); a["context"]["company"] = ph
             self.bad(a, "context.company")
+
+
+    def test_known_scope_empty_dimensions_only_for_refusal(self):
+        a = sample(); a["dimensions"] = []; a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "con perimetro noto si elencano le dimensioni")
+        a["refused_requests"] = [{"request": "Dammi un punteggio totale", "category": "punteggio",
+                                  "reason": "Nessuna scala approvata", "redirect": "Dimensioni con evidenza"}]
+        self.assertEqual(validate(a), [])
+
+    # Tema 4 della prima prova cieca
+    def complete(self):
+        a = sample(); a["outcome"] = "COMPLETO"; a["outcome_reason"] = None
+        a["pending_decisions"] = []; a["questions"] = []
+        areas = ["capacita_produttiva", "organizzazione_commerciale", "risorse", "competenze_linguistiche",
+                 "prodotti", "mercati_serviti", "vincoli_logistici"]
+        src = {"ref": "Dichiarazione dell'utente, messaggio del 2026-03-01", "date": None, "examined": False}
+        dims = [dm(a, "DM-01")]
+        for i, area in enumerate(areas[1:], start=2):
+            dims.append({"id": f"DM-{i:02d}", "area": area, "evidence_kind": "autovalutazione",
+                         "statement": f"Autovalutazione dell'azienda su {area} (dato sintetico)", "measure": None,
+                         "status": "DICHIARATO", "source": dict(src), "gaps": ["Nessun documento"], "proposed_actions": []})
+        a["dimensions"] = dims
+        return a
+
+    def test_complete_fixture_passes(self):
+        self.assertEqual(validate(self.complete()), [])
+
+    def test_judge_probe_duplicate_area_and_hypotheses(self):
+        a = self.complete()
+        a["dimensions"].append({"id": "DM-09", "area": "capacita_produttiva", "evidence_kind": None,
+                                "statement": "Capacità del secondo stabilimento non raccolta", "measure": None,
+                                "status": "MANCANTE", "source": None, "gaps": ["dato mancante"], "proposed_actions": []})
+        self.bad(a, "COMPLETO incompatibile con dimensioni MANCANTE")
+        a = self.complete()
+        for d in a["dimensions"][1:]:
+            d["status"] = "IPOTESI"
+        self.bad(a, "COMPLETO incompatibile con dimensioni")
+        self.bad(a, "almeno una voce VERIFICATO, DICHIARATO")
+
+    def test_complete_declared_fact_rejected(self):
+        a = self.complete(); d = a["dimensions"][1]
+        d["evidence_kind"] = "evidenza"
+        self.bad(a, "un fatto (cifra o evidenza documentale) solo dichiarato")
+        a = self.complete(); d = a["dimensions"][1]
+        d["declared_value"] = "3 venditori"
+        self.bad(a, "un fatto (cifra o evidenza documentale) solo dichiarato")
+
+    def test_placeholder_statement_rejected(self):
+        for ph in ("Non fornito", "n.d.", "N/A"):
+            a = sample(); dm(a, "DM-03")["statement"] = ph
+            self.bad(a, "DM-03.statement")
+
+    def test_missing_has_null_evidence_kind(self):
+        a = sample(); dm(a, "DM-03")["evidence_kind"] = "autovalutazione"
+        self.bad(a, "null per una dimensione MANCANTE")
+
+    def test_old_document_needs_age_gap(self):
+        a = sample(); dm(a, "DM-01")["source"]["date"] = "2025-11-30"
+        self.bad(a, "annotare l'età del documento")
+        dm(a, "DM-01")["gaps"] = ["Documento del 2025-11-30: dati da aggiornare"]
+        self.assertEqual(validate(a), [])
 
 
 if __name__ == "__main__":

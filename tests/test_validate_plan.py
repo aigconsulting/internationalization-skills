@@ -28,9 +28,11 @@ def complete():
     a["objectives"] = [get(a, "objectives", "OB-01")]
     a["objectives"][0].update(status="DECISIONE_APPROVATA", source=copy.deepcopy(APPROVED), gaps=[])
     a["costs"] = [get(a, "costs", "CS-01")]
-    a["costs"].append({"id": "CS-02", "activity_id": "AT-02", "statement": "Costo della fiera dichiarato",
-                       "measure": {"value": 5000, "unit": "EUR", "period": "2027"}, "status": "DICHIARATO",
-                       "source": copy.deepcopy(CHAT), "gaps": ["preventivo"]})
+    a["costs"][0].update(status="VERIFICATO", gaps=[], source={"ref": "Preventivo del distributore (testo incollato)", "date": "2026-11-30", "examined": True},
+                         statement="Costo di avvio della distribuzione dal preventivo incollato")
+    a["costs"].append({"id": "CS-02", "activity_id": "AT-02", "statement": "Costo della fiera approvato a budget",
+                       "measure": {"value": 5000, "unit": "EUR", "period": "2027"}, "status": "DECISIONE_APPROVATA",
+                       "source": copy.deepcopy(APPROVED), "gaps": []})
     a["kpis"] = [{"id": "KP-01", "objective_id": "OB-01", "statement": "Fatturato export trimestrale",
                   "measure": {"value": 30000, "unit": "EUR", "period": "2027-Q2"}, "status": "DICHIARATO",
                   "source": copy.deepcopy(CHAT), "gaps": ["conferma"]}]
@@ -308,7 +310,7 @@ class ValidatePlan(unittest.TestCase):
 
     def test_blocked_by_data_with_known_scope_needs_no_result(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "BLOCCATO_DA_DATI con perimetro noto")
+        self.bad(a, "BLOCCATO_DA_DATI solo se nessuna voce ha un risultato")
 
     def test_blocked_by_sources_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
@@ -320,14 +322,25 @@ class ValidatePlan(unittest.TestCase):
                          measure=None, source=None, gaps=["documento citato ma non fornito"])
         for sec in ("costs", "kpis", "priorities", "activities"):
             a[sec] = []
+        a["prerequisites"] = [d for d in a["prerequisites"] if d["status"] != "NON_APPLICABILE"]
         a["outcome"] = "BLOCCATO_DA_FONTI"
         self.assertEqual(validate(a), [])
         for sec in ("objectives", "assumptions", "scenarios", "criteria", "prerequisites"):
             for d in a[sec]:
                 d["status"] = "MANCANTE"
-        self.bad(a, "richiede almeno una voce NON_VERIFICABILE")
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(a), [])
+        # un rinvio ad altra skill (DA_CONFERMARE) non è un ostacolo di fonte di questa scheda
+        for sec in ("objectives", "assumptions", "scenarios", "criteria"):
+            a[sec] = []
+        a["prerequisites"] = [get(sample(), "prerequisites", "PR-01")]
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+
+    def test_complete_needs_documented_costs(self):
+        a = complete(); a["costs"][1].update(status="DICHIARATO", source=copy.deepcopy(CHAT), gaps=["preventivo"])
+        self.bad(a, "un costo solo dichiarato è un fatto")
 
     def test_complete_rules(self):
         a = complete(); a["objectives"] = []
@@ -356,6 +369,54 @@ class ValidatePlan(unittest.TestCase):
         a = complete(); a["context"]["target_markets"] = [A, B]
         self.bad(a, "almeno un'attività per il mercato")
         self.bad(a, "priorità DECISIONE_APPROVATA per ogni mercato")
+
+
+    # Tema 2 della prima prova cieca: NON_APPLICABILE motivato
+    def test_not_applicable_prerequisite_for_service(self):
+        a = sample(); d = get(a, "prerequisites", "PR-03")
+        self.assertEqual(d["status"], "NON_APPLICABILE")
+        d["measure"] = {"value": 1, "unit": "magazzini/anno", "period": None}
+        self.bad(a, "NON_APPLICABILE")
+        a = sample(); get(a, "prerequisites", "PR-03")["statement"] = ""
+        self.bad(a, "PR-03")
+
+    def test_not_applicable_counts_as_result(self):
+        a = sample()
+        for sec in ("objectives", "assumptions", "scenarios", "criteria"):
+            for d in a[sec]:
+                d.update(status="MANCANTE", measure=None, source=None, gaps=["dato non fornito"])
+        for sec in ("costs", "kpis", "priorities", "activities"):
+            a[sec] = []
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        a["outcome"] = "PARZIALE"
+        self.assertEqual(validate(a), [])
+
+
+    # Tema 8 della prima prova cieca: formula degli scenari
+    def test_scenario_formula_recomputed(self):
+        a = sample(); sc = a["scenarios"][0]
+        self.assertEqual(sc["formula"], "prodotto")
+        sc["measure"]["value"] = 150000
+        self.bad(a, "non corrisponde alla formula prodotto")
+        a = sample(); a["scenarios"][0].pop("formula")
+        self.bad(a, "formula")
+        a = sample(); a["scenarios"][0]["formula"] = "media"
+        self.bad(a, "formula")
+        a = sample(); sc = a["scenarios"][0]; sc["formula"] = "somma"; sc["measure"]["value"] = 40003.2
+        self.assertEqual(validate(a), [])
+        a = sample(); sc = a["scenarios"][0]; sc["formula"] = "differenza"; sc["assumption_ids"] = ["AS-02", "AS-01"]
+        sc["measure"]["value"] = 39996.8
+        self.assertEqual(validate(a), [])
+
+    def test_conflict_figures_allowed_in_statement(self):
+        a = sample(); d = get(a, "assumptions", "AS-01")
+        d.update(status="CONFLITTO_FONTI", measure=None, source=None, gaps=["scegliere la fonte"],
+                 statement="Il listino indica 3,20 EUR per vasetto, il preventivo 3,50 EUR per vasetto",
+                 sources=[{"ref": "Listino incollato", "date": "2026-10-01", "examined": True},
+                          {"ref": "Preventivo incollato", "date": "2026-11-15", "examined": True}])
+        a["scenarios"][0].update(measure=None, status="MANCANTE", gaps=["ipotesi in conflitto"])
+        self.assertEqual(validate(a), [])
 
 
 if __name__ == "__main__":

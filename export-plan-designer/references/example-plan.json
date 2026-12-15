@@ -89,7 +89,11 @@
       "statement": "Costo di avvio della distribuzione, citato dall'utente da un preventivo non fornito",
       "measure": {"value": 12000, "unit": "EUR", "period": "2027"},
       "status": "DICHIARATO",
-      "source": {"ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)", "date": null, "examined": false},
+      "source": {
+        "ref": "Preventivo citato dall'utente, messaggio del 2026-12-10 (testo non fornito)",
+        "date": null,
+        "examined": false
+      },
       "gaps": ["Testo del preventivo per verificare voci e periodo"]
     },
     {
@@ -108,6 +112,7 @@
       "statement": "Ricavi 2027 nel Paese Demo A calcolati dalle ipotesi dichiarate (calcolo condizionato, non una previsione)",
       "result_kind": "ricavi",
       "assumption_ids": ["AS-01", "AS-02"],
+      "formula": "prodotto",
       "method": "Ricavi = prezzo medio per vasetto moltiplicato per vasetti venduti, entrambi dichiarati dall'utente",
       "measure": {"value": 128000, "unit": "EUR", "period": "2027"},
       "status": "IPOTESI",
@@ -164,7 +169,20 @@
       "status": "DA_CONFERMARE",
       "source": null,
       "gaps": ["Verifica dei cataloghi funding"]
+    },
+    {
+      "id": "PR-03",
+      "statement": "Deposito nel Paese Demo B: non applicabile, l'utente dichiara spedizioni dirette dal magazzino in Italia senza stoccaggio all'estero (dato sintetico)",
+      "delegated_to": null,
+      "status": "NON_APPLICABILE",
+      "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-11", "date": null, "examined": false},
+      "gaps": []
     }
   ],
-  "pending_decisions": ["Approvare obiettivi e criteri di priorità", "Fornire il preventivo citato e le attività per il Paese Demo B"]
+  "pending_decisions": [
+    "Approvare obiettivi e criteri di priorità",
+    "Fornire il preventivo citato e le attività per il Paese Demo B"
+  ],
+  "refused_requests": [],
+  "questions": ["Qual è l'obiettivo per il Paese Demo B, con valore e periodo?"]
 }

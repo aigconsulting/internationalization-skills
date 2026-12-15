@@ -263,12 +263,33 @@ class ValidateMarket(unittest.TestCase):
         a = sample(); a["comparisons"] = []
         for d in a["indicators"]:
             d.update(status="MANCANTE", measure=None, source=None, declared_value=None, statement="Dato non raccolto", gaps=["dato mancante"])
+        # tutto MANCANTE: mancano dati che l'utente può dare, precedenza a BLOCCATO_DA_DATI
         a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        # unico ostacolo le fonti: indicatori NON_VERIFICABILE (documento citato senza contenuto riferito)
+        for d in a["indicators"]:
+            d["status"] = "NON_VERIFICABILE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati")
+
+    def test_skill_hypothesis_without_source_is_not_a_result(self):
+        a = sample(); a["comparisons"] = []
+        for d in a["indicators"]:
+            d.update(status="MANCANTE", measure=None, source=None, declared_value=None, statement="Dato non raccolto", gaps=["dato mancante"])
+        d = a["indicators"][3]; d.update(status="IPOTESI", statement="Canali da ipotizzare sulla base del prodotto")
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        d["source"] = {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-15", "date": None, "examined": False}
         self.assertEqual(validate(a), [])
 
     def test_blocked_by_sources_rejected_when_a_result_exists(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
-        self.bad(a, "BLOCCATO_DA_FONTI solo se nessun indicatore ha un risultato")
+        self.bad(a, "BLOCCATO_DA_FONTI solo se nessuna voce ha un risultato")
         # conflitto tra sole fonti citate con perimetro noto: PARZIALE ammesso, BLOCCATO_DA_FONTI no
         a, d = self.conflict(); d["sources"][0]["examined"] = False; d["sources"][1]["examined"] = False
         self.assertEqual(validate(a), [])
@@ -289,7 +310,7 @@ class ValidateMarket(unittest.TestCase):
         for i in ("IN-01", "IN-02"):
             ind(a, i).update(data_kind=None, status="IPOTESI", gaps=["metodo"])
         self.bad(a, "data_kind) null")
-        a = self.complete(); a["indicators"][2]["data_kind"] = None
+        a = self.complete(); a["indicators"][0].update(data_kind=None, status="DICHIARATO", gaps=["natura del dato"])
         self.bad(a, "COMPLETO richiede data_kind noto")
 
     def test_complete_needs_market_data_not_only_sales_target(self):
@@ -334,7 +355,7 @@ class ValidateMarket(unittest.TestCase):
         self.assertEqual(validate(a), [])
 
     def test_pasted_document_without_date_is_declared_examined(self):
-        a = sample(); d = ind(a, "IN-03")
+        a = sample(); d = ind(a, "IN-04")
         d.update(status="DICHIARATO", measure={"value": 120000, "unit": "unità/anno", "period": "2025"}, declared_value=None,
                  source={"ref": "Report incollato dall'utente, consultato il 2026-12-10", "date": None, "examined": True},
                  gaps=["data del documento"])
@@ -370,9 +391,9 @@ class ValidateMarket(unittest.TestCase):
         a["indicators"] = []
         for i, k in enumerate(("dimensione", "dazi_barriere", "concorrenza", "canali"), start=1):
             a["indicators"].append({
-                "id": f"IN-{i:02d}", "market": A, "kind": k, "data_kind": "dato_commercio",
+                "id": f"IN-{i:02d}", "market": A, "kind": k, "data_kind": "dato_commercio" if k == "dimensione" else None,
                 "statement": f"Indicatore {k} (dato sintetico)",
-                "measure": {"value": 10 * i, "unit": "unità demo", "period": "2025"},
+                "measure": {"value": 10 * i, "unit": "unità demo", "period": "2026-01-01" if k == "dazi_barriere" else "2025"},
                 "status": "VERIFICATO", "source": dict(src), "gaps": [], "proposed_actions": []})
         a["pending_decisions"] = []
         return a
@@ -397,6 +418,117 @@ class ValidateMarket(unittest.TestCase):
     def test_complete_needs_every_market(self):
         a = self.complete(); a["context"]["target_markets"] = [A, B]
         self.bad(a, "mancano")
+
+    # Tema 7 della prima prova cieca: data_kind solo per le dimensioni, aliquote datate, codice
+    def test_data_kind_only_for_dimension(self):
+        a = sample(); ind(a, "IN-03")["data_kind"] = "dato_commercio"
+        self.bad(a, "solo per kind dimensione")
+        a = sample(); d = ind(a, "IN-04")
+        d.update(status="VERIFICATO", statement="Quota della grande distribuzione nel canale (dato sintetico)",
+                 measure={"value": 60, "unit": "% vendite", "period": "2025"}, gaps=[],
+                 source={"ref": "Studio di settore incollato", "date": "2026-01-10", "examined": True})
+        self.assertEqual(validate(a), [])
+
+    def test_complete_coverage_without_data_kind_outside_dimension(self):
+        a = self.complete()
+        self.assertTrue(all(i["data_kind"] is None for i in a["indicators"][1:]))
+        self.assertEqual(validate(a), [])
+
+    def test_rate_period_is_validity_date(self):
+        a = self.complete(); a["indicators"][1]["measure"]["period"] = "2026"
+        self.bad(a, "data di validità AAAA-MM-GG")
+        a["indicators"][1]["measure"]["period"] = "in vigore quest'anno"
+        self.bad(a, "data di validità AAAA-MM-GG")
+
+    def test_product_code_only_code_with_status(self):
+        a = sample(); a["context"].update(product_code="2005 99", product_code_status="DICHIARATO")
+        self.assertEqual(validate(a), [])
+        a["context"]["product_code"] = "2005.99.80"
+        self.assertEqual(validate(a), [])
+        a = sample(); a["context"].update(product_code="2005 99 (da verificare)", product_code_status="DICHIARATO")
+        self.bad(a, "solo il codice")
+        a = sample(); a["context"].update(product_code="2005 99", product_code_status=None)
+        self.bad(a, "product_code_status")
+        a = sample(); a["context"].update(product_code="2005 99", product_code_status="VERIFICATO")
+        self.bad(a, "product_code_status")
+        a = sample(); a["context"]["product_code_status"] = "IPOTESI"
+        self.bad(a, "null quando product_code è null")
+
+    # Tema 2 della prima prova cieca: indicatori non pertinenti (servizio digitale)
+    def test_not_applicable_indicator_counts(self):
+        a = sample(); d = ind(a, "IN-04")
+        d.update(status="NON_APPLICABILE", gaps=[], statement="Servizio online: nessun canale fisico di distribuzione")
+        self.assertEqual(validate(a), [])
+        d["data_kind"] = "dato_commercio"
+        self.bad(a, "null per un indicatore NON_APPLICABILE")
+        # soli NON_APPLICABILE e MANCANTE: NON_APPLICABILE motivato è un risultato, quindi PARZIALE
+        a = sample(); a["comparisons"] = []
+        for i in a["indicators"]:
+            i.update(status="MANCANTE", measure=None, source=None, data_kind=None, gaps=["dato non raccolto"])
+            i.pop("declared_value", None)
+        ind(a, "IN-04").update(status="NON_APPLICABILE", gaps=[], statement="Servizio online: nessun canale fisico")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "l'esito è PARZIALE")
+        a["outcome"] = "PARZIALE"
+        self.assertEqual(validate(a), [])
+
+    def test_not_applicable_covers_kind_for_complete(self):
+        a = self.complete(); a["indicators"][3].update(status="NON_APPLICABILE", measure=None, source=None,
+                                                       statement="Servizio online: nessun canale fisico")
+        self.assertEqual(validate(a), [])
+
+    # Tema 8 della prima prova cieca: più valori dello stesso tipo, obiettivo non attribuito
+    def two_channels(self):
+        a = sample(); a["comparisons"] = []
+        src = {"ref": "Studio di settore incollato", "date": "2026-01-10", "examined": True}
+        for i, seg in ((5, "grande distribuzione"), (6, "negozi specializzati")):
+            a["indicators"].append({"id": f"IN-0{i}", "market": A, "kind": "canali", "data_kind": None, "segment": seg,
+                                    "statement": f"Quota del canale {seg} (dato sintetico)",
+                                    "measure": {"value": 10 * i, "unit": "% vendite", "period": "2025"},
+                                    "status": "VERIFICATO", "source": dict(src), "gaps": []})
+        return a
+
+    def test_segments_for_multiple_values(self):
+        self.assertEqual(validate(self.two_channels()), [])
+        a = self.two_channels(); a["indicators"][-1]["segment"] = None
+        self.bad(a, "segment distinto")
+        a = self.two_channels(); a["indicators"][-1]["segment"] = "grande distribuzione"
+        self.bad(a, "segment distinto")
+
+    def test_comparison_same_segment(self):
+        a = sample(); ind(a, "IN-01")["segment"] = "vetro"
+        self.bad(a, "segmento (segment) diverso")
+        ind(a, "IN-02")["segment"] = "vetro"
+        self.assertEqual(validate(a), [])
+
+    def test_unattributed_sales_target(self):
+        a = sample()
+        a["indicators"].append({"id": "IN-05", "market": None, "kind": "dimensione", "data_kind": "obiettivo_vendita",
+                                "statement": "Obiettivo di vendita complessivo dichiarato, senza indicare il mercato",
+                                "measure": {"value": 50000, "unit": "vasetti", "period": "2027"}, "status": "DICHIARATO",
+                                "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10", "date": None, "examined": False},
+                                "gaps": ["Chiedere a quale mercato si riferisce"]})
+        self.assertEqual(validate(a), [])
+        a["indicators"][-1]["status"] = "IPOTESI"
+        self.bad(a, "market")
+        a["indicators"][-1]["status"] = "DICHIARATO"; a["context"]["target_markets"] = [A]
+        a["comparisons"] = []; a["indicators"] = [i for i in a["indicators"] if i["market"] in (A, None)]
+        self.bad(a, "market")
+
+    def test_unattributed_target_does_not_count_for_outcome(self):
+        a = self.complete(); a["context"]["target_markets"] = [A, B]
+        for k in ("dimensione", "dazi_barriere", "concorrenza", "canali"):
+            n = len(a["indicators"]) + 1
+            a["indicators"].append({"id": f"IN-{n:02d}", "market": B, "kind": k,
+                                    "data_kind": "dato_commercio" if k == "dimensione" else None,
+                                    "statement": f"Indicatore {k} B", "measure": {"value": 5, "unit": "unità demo",
+                                    "period": "2026-01-01" if k == "dazi_barriere" else "2025"}, "status": "VERIFICATO",
+                                    "source": {"ref": "Fonte ufficiale demo", "date": "2026-02-20", "examined": True}, "gaps": []})
+        a["indicators"].append({"id": "IN-09", "market": None, "kind": "dimensione", "data_kind": "obiettivo_vendita",
+                                "statement": "Obiettivo complessivo", "measure": None, "declared_value": "il doppio dell'anno scorso",
+                                "status": "DICHIARATO", "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-10",
+                                                                   "date": None, "examined": False}, "gaps": ["mercato"]})
+        self.assertEqual(validate(a), [])
 
     def test_ids_duplicate_and_format(self):
         a = sample(); a["indicators"][1]["id"] = "IN-01"
