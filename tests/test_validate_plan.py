@@ -28,9 +28,11 @@ def complete():
     a["objectives"] = [get(a, "objectives", "OB-01")]
     a["objectives"][0].update(status="DECISIONE_APPROVATA", source=copy.deepcopy(APPROVED), gaps=[])
     a["costs"] = [get(a, "costs", "CS-01")]
-    a["costs"].append({"id": "CS-02", "activity_id": "AT-02", "statement": "Costo della fiera dichiarato",
-                       "measure": {"value": 5000, "unit": "EUR", "period": "2027"}, "status": "DICHIARATO",
-                       "source": copy.deepcopy(CHAT), "gaps": ["preventivo"]})
+    a["costs"][0].update(status="VERIFICATO", gaps=[], source={"ref": "Preventivo del distributore (testo incollato)", "date": "2026-11-30", "examined": True},
+                         statement="Costo di avvio della distribuzione dal preventivo incollato")
+    a["costs"].append({"id": "CS-02", "activity_id": "AT-02", "statement": "Costo della fiera approvato a budget",
+                       "measure": {"value": 5000, "unit": "EUR", "period": "2027"}, "status": "DECISIONE_APPROVATA",
+                       "source": copy.deepcopy(APPROVED), "gaps": []})
     a["kpis"] = [{"id": "KP-01", "objective_id": "OB-01", "statement": "Fatturato export trimestrale",
                   "measure": {"value": 30000, "unit": "EUR", "period": "2027-Q2"}, "status": "DICHIARATO",
                   "source": copy.deepcopy(CHAT), "gaps": ["conferma"]}]
@@ -308,7 +310,7 @@ class ValidatePlan(unittest.TestCase):
 
     def test_blocked_by_data_with_known_scope_needs_no_result(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "BLOCCATO_DA_DATI con perimetro noto")
+        self.bad(a, "BLOCCATO_DA_DATI solo se nessuna voce ha un risultato")
 
     def test_blocked_by_sources_rules(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
@@ -325,9 +327,19 @@ class ValidatePlan(unittest.TestCase):
         for sec in ("objectives", "assumptions", "scenarios", "criteria", "prerequisites"):
             for d in a[sec]:
                 d["status"] = "MANCANTE"
-        self.bad(a, "richiede almeno una voce NON_VERIFICABILE")
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
         a["outcome"] = "BLOCCATO_DA_DATI"
         self.assertEqual(validate(a), [])
+        # un rinvio ad altra skill (DA_CONFERMARE) non è un ostacolo di fonte di questa scheda
+        for sec in ("objectives", "assumptions", "scenarios", "criteria"):
+            a[sec] = []
+        a["prerequisites"] = [get(sample(), "prerequisites", "PR-01")]
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+
+    def test_complete_needs_documented_costs(self):
+        a = complete(); a["costs"][1].update(status="DICHIARATO", source=copy.deepcopy(CHAT), gaps=["preventivo"])
+        self.bad(a, "un costo solo dichiarato è un fatto")
 
     def test_complete_rules(self):
         a = complete(); a["objectives"] = []

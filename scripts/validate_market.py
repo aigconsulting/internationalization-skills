@@ -16,7 +16,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -42,7 +42,6 @@ CADENCE_UNIT = re.compile(
 GENERIC_PRODUCT = re.compile(
     r"^(il |un |lo |una |mio |il mio |un mio )?(prodotto|servizio|bene|articolo)( (x|y|z|a|b|generico|qualsiasi|tipo))?$",
     re.IGNORECASE)
-RESULT_STATUSES = {"VERIFICATO", "DICHIARATO", "CONFLITTO_FONTI", "IPOTESI"}
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 NO_COMPLETE_STATUSES = {"MANCANTE", "NON_VERIFICABILE", "CONFLITTO_FONTI", "DA_CONFERMARE"}
 IN_RE = re.compile(r"^IN-\d{2,}$")
@@ -194,7 +193,7 @@ def validate(doc):
         errors.append("indicators: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors
 
-    seen, states, pairs, unexamined, nodk = set(), [], set(), False, []
+    seen, states, pairs, unexamined, nodk, rstates = set(), [], set(), False, [], []
     for n, d in enumerate(inds):
         did = d.get("id") if isinstance(d, dict) else None
         tag = did if isinstance(did, str) else f"indicators[{n}]"
@@ -242,6 +241,7 @@ def validate(doc):
                     errors.append(f"{tag}: usare source (una fonte) oppure sources (più fonti), non entrambi")
         eff = [x for x in (srcs if srcs is not None else [src]) if x is not None]
         has_ref = any(isinstance(x, dict) and _text(x.get("ref")) for x in eff)
+        rstates.append((st, has_ref))
         if any(isinstance(x, dict) and x.get("examined") is not True for x in eff):
             unexamined = True
 
@@ -323,10 +323,11 @@ def validate(doc):
                 errors.append(f"{d_.get('id') or f'indicators[{n_}]'}.status: con perimetro ignoto solo DICHIARATO, CONFLITTO_FONTI o MANCANTE")
         if doc.get("comparisons"):
             errors.append("comparisons: nessun confronto con perimetro ignoto")
-    elif outcome == "BLOCCATO_DA_DATI" and any(s_ != "MANCANTE" for s_ in states):
-        errors.append("outcome: BLOCCATO_DA_DATI con perimetro noto solo se tutti gli indicatori sono MANCANTE; con almeno un risultato (anche dichiarato o in conflitto) l'esito è PARZIALE")
-    elif outcome == "BLOCCATO_DA_FONTI" and any(s_ in RESULT_STATUSES for s_ in states):
-        errors.append("outcome: BLOCCATO_DA_FONTI solo se nessun indicatore ha un risultato; con una dichiarazione, un'ipotesi, un conflitto o un dato verificato l'esito è PARZIALE")
+    elif outcome in OUTCOMES:
+        has_result = any(_is_result(st, ref) for st, ref in rstates)
+        data_missing = any(st == "MANCANTE" for st, _ in rstates)
+        source_block = any(st in SOURCE_BLOCK_STATUSES for st, _ in rstates)
+        _outcome_precedence(outcome, scope_known, has_result, data_missing, source_block, errors)
     if outcome == "COMPLETO" and scope_known:
         missing = sorted(f"{a}/{b}" for a in tm for b in KINDS if (a, b) not in pairs)
         if missing:

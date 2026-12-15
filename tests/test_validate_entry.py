@@ -265,16 +265,42 @@ class ValidateEntry(unittest.TestCase):
 
     def test_blocked_rules_with_known_scope(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_DATI"
-        self.bad(a, "BLOCCATO_DA_DATI con perimetro noto")
+        self.bad(a, "BLOCCATO_DA_DATI solo se nessuna voce ha un risultato")
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
         self.bad(a, "BLOCCATO_DA_FONTI solo se nessuna voce")
         a = sample()
         a["evaluations"] = [get(a, "evaluations", "EV-02"), get(a, "evaluations", "EV-05")]
         a["partner_evidence"] = []; a["contract_points"] = []; a["comparisons"] = []
         a["outcome"] = "BLOCCATO_DA_DATI"; self.assertEqual(validate(a), [])
-        a["outcome"] = "BLOCCATO_DA_FONTI"; self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        # solo un punto contrattuale da confermare su un documento non fornito: l'unico ostacolo è la fonte
+        a["evaluations"] = [get(a, "evaluations", "EV-05")]
+        a["contract_points"] = [get(sample(), "contract_points", "CT-01")]
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+
+    def test_skill_hypotheses_alone_are_not_a_result(self):
+        """Tema 10: IPOTESI su controllo e rischi scritte dalla skill non rendono PARZIALE la scheda."""
+        a = sample()
+        a["evaluations"] = [get(a, "evaluations", x) for x in ("EV-02", "EV-03", "EV-04", "EV-05")]
+        get(a, "options", "OP-01")["status"] = "PROPOSTA"; get(a, "options", "OP-01")["source"] = None
+        a["partner_evidence"] = []; a["contract_points"] = []
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        get(a, "evaluations", "EV-03")["source"] = {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-15", "date": None, "examined": False}
+        a["outcome"] = "PARZIALE"
+        self.assertEqual(validate(a), [])
+
+    def test_not_applicable_option_is_a_result(self):
+        a = sample()
         a["evaluations"] = [get(a, "evaluations", "EV-02")]
-        self.bad(a, "richiede almeno una voce NON_VERIFICABILE")
+        a["partner_evidence"] = []; a["contract_points"] = []; a["comparisons"] = []
+        get(a, "options", "OP-03").update(status="NON_APPLICABILE", statement="Vendita online non pertinente: l'utente vende solo a catene", gaps=[])
+        self.assertEqual(validate(a), [])
 
     def test_complete_rules(self):
         a = complete(); a["options"] = a["options"][:1]
@@ -284,7 +310,12 @@ class ValidateEntry(unittest.TestCase):
         self.bad(a, "dimensione rischi per OP-02")
         a = complete(); get(a, "evaluations", "EV-01").update(status="DICHIARATO", source=copy.deepcopy(CHAT), gaps=["preventivo"])
         a["comparisons"][0]["limits"] = "Una valutazione è dichiarata, l'altra documentata"
-        self.assertEqual(validate(a), [])
+        self.bad(a, "un costo solo dichiarato è un fatto")
+        a = complete(); get(a, "evaluations", "EV-03").update(status="DICHIARATO", source=copy.deepcopy(CHAT), gaps=["contratto"])
+        self.assertEqual(validate(a), [])  # margini: scelta o stima dell'organizzazione, DICHIARATO ammesso
+        a = complete(); a["partner_evidence"] = [{"id": "PA-01", "option_id": "OP-01", "evidence_kind": "accordo", "partner": "Distributore Demo",
+                                                  "statement": "Accordo riferito dall'utente", "status": "DICHIARATO", "source": copy.deepcopy(CHAT), "gaps": ["testo"]}]
+        self.bad(a, "accordi e disponibilità dei partner sono fatti")
         a = complete(); get(a, "evaluations", "EV-01").update(measure=None, status="MANCANTE", source=None, gaps=["preventivo"])
         a["comparisons"] = []
         self.bad(a, "COMPLETO richiede per OP-01/costi un valore")

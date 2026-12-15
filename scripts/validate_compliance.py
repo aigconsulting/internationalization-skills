@@ -11,7 +11,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -85,7 +85,7 @@ def validate(doc):
         errors.append("markets: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors
 
-    seen, seen_rq = set(), set()
+    seen, seen_rq, verified = set(), set(), []
     for n, m in enumerate(markets):
         mid = m.get("id") if isinstance(m, dict) else None
         tag = mid if isinstance(mid, str) else f"markets[{n}]"
@@ -106,6 +106,7 @@ def validate(doc):
                 errors.append(f"{tag}.classification: oggetto oppure null")
             else:
                 st = cl.get("status")
+                verified.append(st == "VERIFICATO")
                 if st not in STATUSES:
                     errors.append(f"{tag}.classification.status: fuori dal vocabolario comune")
                 for f in ("code", "system"):
@@ -126,6 +127,7 @@ def validate(doc):
             if not isinstance(duty, dict):
                 errors.append(f"{tag}.duty: oggetto oppure null")
             else:
+                verified.append(duty.get("status") == "VERIFICATO")
                 rate = duty.get("rate_percent")
                 if rate is not None:
                     if not _num(rate) or rate < 0:
@@ -179,6 +181,7 @@ def validate(doc):
             if r.get("area") not in AREAS:
                 errors.append(f"{rtag}.area: una tra {sorted(AREAS)}")
             kind, st = r.get("kind"), r.get("status")
+            verified.append(st == "VERIFICATO")
             if kind not in KINDS:
                 errors.append(f"{rtag}.kind: uno tra {sorted(KINDS)}")
             if st not in STATUSES:
@@ -203,6 +206,10 @@ def validate(doc):
                 gaps = r.get("gaps")
                 if not isinstance(gaps, list) or not gaps or not all(_text(g) for g in gaps):
                     errors.append(f"{rtag}.gaps: fonti o verifiche necessarie per un requisito non verificato")
+    # esito: un risultato è un elemento VERIFICATO; le voci MANCANTE sono verifiche da svolgere su fonti ufficiali,
+    # quindi con perimetro noto e nessun risultato l'esito è BLOCCATO_DA_FONTI (SKILL.md, passo 8)
+    scope_known = product_known and bool(markets)
+    _outcome_precedence(outcome, scope_known, any(verified), not scope_known, scope_known, errors)
     return errors
 
 

@@ -124,5 +124,29 @@ class ValidateCompliance(unittest.TestCase):
         self.bad(a, "RQ-nn")
 
 
+    def test_outcome_precedence(self):
+        """Tema 6: un risultato è un elemento VERIFICATO; con perimetro noto e nessun risultato BLOCCATO_DA_FONTI."""
+        a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.bad(a, "con almeno un risultato")
+        a = sample(); a["markets"] = [mk(a, "EX-02")]
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+        # una dichiarazione (codice dell'utente) non è un risultato di verifica
+        mk(a, "EX-02")["classification"] = {"code": "2002 90", "system": "HS", "status": "DICHIARATO",
+                                            "source": {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-15", "date": None, "examined": False}}
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+        # prodotto ignoto: sempre BLOCCATO_DA_DATI
+        a = sample(); a["context"]["product"] = None
+        for r in mk(a, "EX-01")["requirements"]:
+            r["kind"] = "da_classificare" if r["kind"] == "obbligo" else r["kind"]
+        self.bad(a, "l'esito è BLOCCATO_DA_DATI")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+
+
 if __name__ == "__main__":
     unittest.main()

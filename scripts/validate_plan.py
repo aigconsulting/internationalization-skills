@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_common import *  # noqa: E402,F401,F403  (modulo comune: references/export-contract.md)
 from export_common import (  # noqa: E402
-    _scannable, _check_common_sections, _iso, _pad, _text_or_null, _real_text, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_by_results, run,
+    _scannable, _check_common_sections, _iso, _pad, _text_or_null, _real_text, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run,
 )
 
 
@@ -27,7 +27,6 @@ DELEGATES = {"export-compliance-navigator", "investment-simulation-skills", "bus
 OB_RE, CR_RE, AS_RE = re.compile(r"^OB-\d{2,}$"), re.compile(r"^CR-\d{2,}$"), re.compile(r"^AS-\d{2,}$")
 AT_RE, CS_RE, SC_RE = re.compile(r"^AT-\d{2,}$"), re.compile(r"^CS-\d{2,}$"), re.compile(r"^SC-\d{2,}$")
 KP_RE, PM_RE, PR_RE = re.compile(r"^KP-\d{2,}$"), re.compile(r"^PM-\d{2,}$"), re.compile(r"^PR-\d{2,}$")
-RESULT_STATUSES = {"VERIFICATO", "DICHIARATO", "CONFLITTO_FONTI", "IPOTESI", "DECISIONE_APPROVATA"}
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 SCENARIO_KINDS = {"ricavi", "margini", "costi_totali"}
 SCENARIO_STATUSES = {"IPOTESI", "MANCANTE", "DA_CONFERMARE", "NON_APPLICABILE", "PROPOSTA"}
@@ -109,7 +108,7 @@ def validate(doc):
                 continue
             res = _check_item(d, tag, errors, **kw)
             info[(section, d.get("id"))] = (d, res)
-            states.append(res[0])
+            states.append((res[0], res[2], d.get("delegated_to") is not None))
             if res[3] and res[0] not in ("DICHIARATO", "DECISIONE_APPROVATA"):
                 unexamined_bad.append(tag)
 
@@ -260,7 +259,11 @@ def validate(doc):
                 errors.append(f"{d.get('id')}.delegated_to: ammesso solo nei prerequisiti (prerequisites)")
 
     if outcome and scope_known:
-        _outcome_by_results(outcome, scope_known, states, RESULT_STATUSES, errors)
+        own = [(st, ref) for st, ref, dlg in states if not dlg]
+        has_result = any(_is_result(st, ref) for st, ref in own)
+        data_missing = not own or any(st == "MANCANTE" for st, _ in own)
+        source_block = any(st in SOURCE_BLOCK_STATUSES for st, _ in own)
+        _outcome_precedence(outcome, scope_known, has_result, data_missing, source_block, errors)
         if outcome == "COMPLETO":
             objs = [d for d in lists["objectives"] if isinstance(d, dict)]
             if not objs:
@@ -279,6 +282,10 @@ def validate(doc):
                 cs = [c for c in lists["costs"] if isinstance(c, dict) and c.get("activity_id") == a.get("id")]
                 if not any(isinstance(c.get("measure"), dict) and c["measure"].get("value") is not None for c in cs):
                     errors.append(f"outcome: COMPLETO richiede un costo con valore per l'attività {a.get('id')}")
+            # i costi sono fatti (preventivi): per COMPLETO VERIFICATO o DECISIONE_APPROVATA (budget deciso), mai solo dichiarati
+            for c in lists["costs"]:
+                if isinstance(c, dict) and c.get("status") not in ("VERIFICATO", "DECISIONE_APPROVATA", "NON_APPLICABILE"):
+                    errors.append(f"outcome: COMPLETO richiede per il costo {c.get('id')} un valore VERIFICATO (preventivo esaminato e datato) o DECISIONE_APPROVATA: un costo solo dichiarato è un fatto da documentare")
             if len(tm) > 1:
                 pm = [p for p in lists["priorities"] if isinstance(p, dict) and p.get("status") == "DECISIONE_APPROVATA"]
                 if sorted(p.get("market") for p in pm) != sorted(tm):

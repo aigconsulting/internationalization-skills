@@ -263,12 +263,33 @@ class ValidateMarket(unittest.TestCase):
         a = sample(); a["comparisons"] = []
         for d in a["indicators"]:
             d.update(status="MANCANTE", measure=None, source=None, declared_value=None, statement="Dato non raccolto", gaps=["dato mancante"])
+        # tutto MANCANTE: mancano dati che l'utente può dare, precedenza a BLOCCATO_DA_DATI
         a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        a["outcome"] = "BLOCCATO_DA_DATI"
+        self.assertEqual(validate(a), [])
+        # unico ostacolo le fonti: indicatori NON_VERIFICABILE (documento citato senza contenuto riferito)
+        for d in a["indicators"]:
+            d["status"] = "NON_VERIFICABILE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_FONTI")
+        a["outcome"] = "BLOCCATO_DA_FONTI"
+        self.assertEqual(validate(a), [])
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati")
+
+    def test_skill_hypothesis_without_source_is_not_a_result(self):
+        a = sample(); a["comparisons"] = []
+        for d in a["indicators"]:
+            d.update(status="MANCANTE", measure=None, source=None, declared_value=None, statement="Dato non raccolto", gaps=["dato mancante"])
+        d = a["indicators"][3]; d.update(status="IPOTESI", statement="Canali da ipotizzare sulla base del prodotto")
+        a["outcome"] = "PARZIALE"
+        self.bad(a, "senza risultati l'esito è BLOCCATO_DA_DATI")
+        d["source"] = {"ref": "Dichiarazione dell'utente, messaggio del 2026-12-15", "date": None, "examined": False}
         self.assertEqual(validate(a), [])
 
     def test_blocked_by_sources_rejected_when_a_result_exists(self):
         a = sample(); a["outcome"] = "BLOCCATO_DA_FONTI"; a["outcome_reason"] = "allegato citato ma non fornito"
-        self.bad(a, "BLOCCATO_DA_FONTI solo se nessun indicatore ha un risultato")
+        self.bad(a, "BLOCCATO_DA_FONTI solo se nessuna voce ha un risultato")
         # conflitto tra sole fonti citate con perimetro noto: PARZIALE ammesso, BLOCCATO_DA_FONTI no
         a, d = self.conflict(); d["sources"][0]["examined"] = False; d["sources"][1]["examined"] = False
         self.assertEqual(validate(a), [])

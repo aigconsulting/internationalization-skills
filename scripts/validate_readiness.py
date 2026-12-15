@@ -12,7 +12,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, run  # noqa: E402  (modulo comune: references/export-contract.md)
+from export_common import _iso, _full_date, _num, _text, _check_source_shape, _check_declared_figures, _third_party, _scannable, _check_common_sections, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run  # noqa: E402  (modulo comune: references/export-contract.md)
 
 STATUSES = {
     "VERIFICATO", "DICHIARATO", "DA_CONFERMARE", "NON_VERIFICABILE", "CONFLITTO_FONTI",
@@ -106,7 +106,7 @@ def validate(doc):
         errors.append("dimensions: elenco non vuoto richiesto (vuoto o null solo con esito BLOCCATO_DA_DATI)")
         return errors
 
-    seen, areas = set(), {}
+    seen, areas, states = set(), {}, []
     for n, d in enumerate(dims):
         did = d.get("id") if isinstance(d, dict) else None
         tag = did if isinstance(did, str) else f"dimensions[{n}]"
@@ -147,6 +147,7 @@ def validate(doc):
         # fonti effettive: `sources` se presente, altrimenti `source`
         eff = [x for x in (srcs if srcs is not None else [src]) if x is not None]
         has_ref = any(isinstance(x, dict) and _text(x.get("ref")) for x in eff)
+        states.append((st, has_ref))
 
         if st == "CONFLITTO_FONTI":
             if srcs is None or len([x for x in srcs if isinstance(x, dict) and _text(x.get("ref"))]) < 2:
@@ -211,8 +212,11 @@ def validate(doc):
         for n_, d_ in enumerate(dims):
             if isinstance(d_, dict) and d_.get("status") not in UNKNOWN_SCOPE_STATUSES:
                 errors.append(f"{d_.get('id') or f'dimensions[{n_}]'}.status: con perimetro ignoto solo DICHIARATO, CONFLITTO_FONTI o MANCANTE")
-    elif outcome == "BLOCCATO_DA_DATI" and any(s_ != "MANCANTE" for s_ in areas.values()):
-        errors.append("outcome: BLOCCATO_DA_DATI con perimetro noto solo se tutte le dimensioni sono MANCANTE; con almeno un risultato (anche dichiarato o in conflitto) l'esito è PARZIALE")
+    elif outcome in OUTCOMES:
+        has_result = any(_is_result(st, ref) for st, ref in states)
+        data_missing = any(st == "MANCANTE" for st, _ in states)
+        source_block = any(st in SOURCE_BLOCK_STATUSES for st, _ in states)
+        _outcome_precedence(outcome, scope_known, has_result, data_missing, source_block, errors)
     if outcome == "COMPLETO":
         missing = sorted(AREAS - set(areas))
         if missing:

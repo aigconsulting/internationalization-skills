@@ -17,7 +17,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export_common import *  # noqa: E402,F401,F403  (modulo comune: references/export-contract.md)
 from export_common import (  # noqa: E402
-    _scannable, _check_common_sections, _text_or_null, _real_text, _norm, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_by_results, run,
+    _scannable, _check_common_sections, _text_or_null, _real_text, _norm, _walk, _check_item, _id_check, _list_of, _check_context, _check_outcome, _check_delegation, _outcome_precedence, _is_result, SOURCE_BLOCK_STATUSES, run,
 )
 
 
@@ -38,7 +38,6 @@ EVAL_STATUSES = STATUSES - {"PROPOSTA"}
 DELEGATES = {"export-compliance-navigator"}
 OP_RE, EV_RE, PA_RE = re.compile(r"^OP-\d{2,}$"), re.compile(r"^EV-\d{2,}$"), re.compile(r"^PA-\d{2,}$")
 CT_RE, CF_RE = re.compile(r"^CT-\d{2,}$"), re.compile(r"^CF-\d{2,}$")
-RESULT_STATUSES = {"VERIFICATO", "DICHIARATO", "CONFLITTO_FONTI", "IPOTESI", "DECISIONE_APPROVATA"}
 UNKNOWN_SCOPE_STATUSES = {"DICHIARATO", "CONFLITTO_FONTI", "MANCANTE"}
 
 
@@ -99,7 +98,7 @@ def validate(doc):
             errors.append(f"{tag}.dimension: una tra {list(DIMENSIONS)}")
         res = _check_item(d, tag, errors, allowed=EVAL_STATUSES)
         st = res[0]
-        states.append(st)
+        states.append((st, res[2], d.get("delegated_to") is not None))
         if res[3] and st not in ("DICHIARATO", "DECISIONE_APPROVATA"):
             unexamined_bad.append(tag)
         option_ref(d, tag)
@@ -118,7 +117,7 @@ def validate(doc):
         if not ok:
             continue
         res = _check_item(d, tag, errors, allowed=EVIDENCE_STATUSES)
-        states.append(res[0])
+        states.append((res[0], res[2], False))
         if res[3] and res[0] not in ("DICHIARATO", "DECISIONE_APPROVATA"):
             unexamined_bad.append(tag)
         option_ref(d, tag)
@@ -136,7 +135,7 @@ def validate(doc):
         if not ok:
             continue
         res = _check_item(d, tag, errors, allowed=CONTRACT_STATUSES)
-        states.append(res[0])
+        states.append((res[0], res[2], False))
         if res[3] and res[0] not in ("DICHIARATO", "DECISIONE_APPROVATA"):
             unexamined_bad.append(tag)
         option_ref(d, tag)
@@ -193,7 +192,12 @@ def validate(doc):
             errors.append(f"{tag}.limits: testo oppure null")
 
     if outcome and scope_known:
-        _outcome_by_results(outcome, scope_known, states, RESULT_STATUSES, errors)
+        own = [(st, ref) for st, ref, dlg in states if not dlg]
+        na_option = any(o.get("status") == "NON_APPLICABILE" for o in opt_info.values())
+        has_result = na_option or any(_is_result(st, ref) for st, ref in own)
+        data_missing = not own or any(st == "MANCANTE" for st, _ in own)
+        source_block = any(st in SOURCE_BLOCK_STATUSES for st, _ in own)
+        _outcome_precedence(outcome, scope_known, has_result, data_missing, source_block, errors)
         if outcome == "COMPLETO":
             active = {k: o for k, o in opt_info.items() if o.get("status") != "NON_APPLICABILE"}
             for mk in tm:
@@ -211,6 +215,15 @@ def validate(doc):
                         errors.append(f"outcome: COMPLETO richiede per {oid}/{dim} un valore VERIFICATO, DICHIARATO o DECISIONE_APPROVATA")
                 if not any(c.get("option_id") == oid and c.get("status") in ("VERIFICATO", "DICHIARATO") for c in contracts if isinstance(c, dict)):
                     errors.append(f"outcome: COMPLETO richiede per {oid} almeno un punto contrattuale VERIFICATO o DICHIARATO")
+            # fatti: costi da preventivo e accordi o disponibilità dei partner richiedono VERIFICATO
+            for e in ev_info.values():
+                m = e.get("measure")
+                if e.get("dimension") == "costi" and isinstance(m, dict) and m.get("value") is not None \
+                        and e.get("status") not in ("VERIFICATO", "DECISIONE_APPROVATA"):
+                    errors.append(f"outcome: COMPLETO richiede per {e.get('id')} (costi) un valore VERIFICATO (preventivo esaminato e datato) o DECISIONE_APPROVATA: un costo solo dichiarato è un fatto da documentare")
+            for p in partners:
+                if isinstance(p, dict) and p.get("status") not in ("VERIFICATO", "NON_APPLICABILE"):
+                    errors.append(f"outcome: COMPLETO richiede per {p.get('id')} un'evidenza VERIFICATO: accordi e disponibilità dei partner sono fatti da documentare")
             bad = [s for d in evals + partners + contracts if isinstance(d, dict) and d.get("id") not in deleg_ids
                    for s in [d.get("status")] if s in NO_COMPLETE_STATUSES]
             if bad:

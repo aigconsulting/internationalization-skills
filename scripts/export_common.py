@@ -370,16 +370,36 @@ def _check_delegation(d, tag, errors, names, st):
     return True
 
 
-def _outcome_by_results(outcome, scope_known, states, result_statuses, errors, pending_marker=True):
-    if not scope_known:
+# Precedenza degli esiti (references/export-contract.md, «Esiti»).
+RESULT_STATUSES = {"VERIFICATO", "DICHIARATO", "CONFLITTO_FONTI", "DECISIONE_APPROVATA", "NON_APPLICABILE"}
+SOURCE_BLOCK_STATUSES = {"NON_VERIFICABILE", "DA_CONFERMARE"}
+
+
+def _is_result(status, has_ref):
+    """Risultato comune: VERIFICATO, DICHIARATO, CONFLITTO_FONTI, DECISIONE_APPROVATA, NON_APPLICABILE motivato;
+    un'IPOTESI solo se ha una fonte o una dichiarazione dell'utente (source.ref), non se l'ha scritta la skill."""
+    return status in RESULT_STATUSES or (status == "IPOTESI" and bool(has_ref))
+
+
+def _outcome_precedence(outcome, scope_known, has_result, data_missing, source_block, errors):
+    """BLOCCATO_DA_DATI se nessun risultato si può produrre per dati che l'utente può dare (perimetro ignoto, oppure
+    nessun risultato e almeno una voce MANCANTE); BLOCCATO_DA_FONTI se nessun risultato e l'unico ostacolo sono le fonti;
+    PARZIALE con almeno un risultato e lacune; COMPLETO senza lacune (le lacune sono definite da ogni skill)."""
+    if outcome not in OUTCOMES:
         return
-    if outcome == "BLOCCATO_DA_DATI" and any(s in result_statuses for s in states):
-        errors.append("outcome: BLOCCATO_DA_DATI con perimetro noto solo se nessuna voce ha un risultato; con almeno una dichiarazione, un'ipotesi, un conflitto o un dato verificato l'esito è PARZIALE")
-    if outcome == "BLOCCATO_DA_FONTI":
-        if any(s in result_statuses for s in states):
-            errors.append("outcome: BLOCCATO_DA_FONTI solo se nessuna voce ha un risultato; con almeno un risultato l'esito è PARZIALE")
-        if not any(s in ("NON_VERIFICABILE", "DA_CONFERMARE") for s in states):
-            errors.append("outcome: BLOCCATO_DA_FONTI richiede almeno una voce NON_VERIFICABILE o DA_CONFERMARE (fonte necessaria non fornita o non esaminabile)")
+    if not scope_known:
+        if outcome != "BLOCCATO_DA_DATI":
+            errors.append("outcome: con perimetro ignoto (prodotto o mercati null) l'esito è BLOCCATO_DA_DATI; COMPLETO, PARZIALE e BLOCCATO_DA_FONTI sono incompatibili")
+        return
+    if has_result and outcome in ("BLOCCATO_DA_DATI", "BLOCCATO_DA_FONTI"):
+        errors.append(f"outcome: {outcome} solo se nessuna voce ha un risultato; con almeno un risultato (dichiarazione, conflitto, dato verificato, decisione, voce NON_APPLICABILE motivata) l'esito è PARZIALE")
+    if not has_result:
+        want = "BLOCCATO_DA_FONTI" if source_block and not data_missing else "BLOCCATO_DA_DATI"
+        if outcome in ("PARZIALE", "COMPLETO") or outcome != want:
+            why = ("l'unico ostacolo sono le fonti (documenti citati e non forniti, verifiche su fonti da svolgere)"
+                   if want == "BLOCCATO_DA_FONTI" else
+                   "mancano dati che l'utente può dare (voci MANCANTE; precedenza su BLOCCATO_DA_FONTI)")
+            errors.append(f"outcome: senza risultati l'esito è {want}: {why}; un'IPOTESI scritta dalla skill senza fonte né dichiarazione non è un risultato")
 
 
 def run(argv, name, validate):
